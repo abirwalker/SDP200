@@ -5,6 +5,7 @@ class Soldier(pygame.sprite.Sprite):
     def __init__(self, x, y, scale, speed):
         pygame.sprite.Sprite.__init__(self)
         self.speed = speed
+        self.flip = False
 
         img = pygame.image.load("shooter_assets/img/player/Idle/0.png")
         self.image = pygame.transform.scale(
@@ -18,10 +19,16 @@ class Soldier(pygame.sprite.Sprite):
 
         if moving_left:
             dx = -self.speed
+            self.flip = True
         if moving_right:
             dx = self.speed
+            self.flip = False
 
-        self.rect.x += dx
+        self.rect.x += dx  # type: ignore
 
     def draw(self, screen):
-        screen.blit(self.image, self.rect)
+        if self.image is not None:
+            if self.flip:
+                screen.blit(pygame.transform.flip(self.image, True, False), self.rect)
+            else:
+                screen.blit(self.image, self.rect)

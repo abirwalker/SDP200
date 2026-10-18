@@ -12,12 +12,13 @@ player = Soldier(200, 200, 2, PLAYER_SPEED)
 
 moving_left = False
 moving_right = False
+jump = False
 
 running = True
 while running:
     clock.tick(FPS)
 
-    player.move(moving_left, moving_right)
+    player.move(moving_left, moving_right, jump)
 
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
@@ -28,14 +29,19 @@ while running:
                 moving_left = True
             if event.key == pygame.K_d:
                 moving_right = True
+            if event.key == pygame.K_w or event.key == pygame.K_SPACE:
+                jump = True
 
         if event.type == pygame.KEYUP:
             if event.key == pygame.K_a:
                 moving_left = False
             if event.key == pygame.K_d:
                 moving_right = False
+            if event.key == pygame.K_w or event.key == pygame.K_SPACE:
+                jump = False
 
     screen.fill(BG_COLOR)
+    pygame.draw.line(screen, (255, 0, 0), (0, 300), (SCREEN_WIDTH, 300))
     player.draw(screen)
     pygame.display.update()
 

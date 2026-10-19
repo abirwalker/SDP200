@@ -18,7 +18,13 @@ running = True
 while running:
     clock.tick(FPS)
 
+    player.update_animation()
     player.move(moving_left, moving_right, jump)
+
+    if moving_left or moving_right:
+        player.update_action(1)
+    else:
+        player.update_action(0)
 
     for event in pygame.event.get():
         if event.type == pygame.QUIT:

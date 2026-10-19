@@ -10,6 +10,7 @@ class Soldier(pygame.sprite.Sprite):
         self.flip = False
         self.vel_y = 0
         self.in_air = False
+        self.direction = 1
 
         self.animation_list = []
         self.frame_index = 0
@@ -42,9 +43,11 @@ class Soldier(pygame.sprite.Sprite):
         if moving_left:
             dx = -self.speed
             self.flip = True
+            self.direction = -1
         if moving_right:
             dx = self.speed
             self.flip = False
+            self.direction = 1
 
         if jump and not self.in_air:
             self.vel_y = -10

@@ -20,7 +20,7 @@ class Soldier(pygame.sprite.Sprite):
         self.action = 0
         self.update_time = pygame.time.get_ticks()
 
-        animation_types = ["Idle", "Run"]
+        animation_types = ["Idle", "Run", "Jump", "Death"]
         for anim in animation_types:
             temp_list = []
             num_of_frames = len(
@@ -79,7 +79,10 @@ class Soldier(pygame.sprite.Sprite):
             self.update_time = pygame.time.get_ticks()
             self.frame_index += 1
         if self.frame_index >= len(self.animation_list[self.action]):
-            self.frame_index = 0
+            if self.action == 3:
+                self.frame_index = len(self.animation_list[self.action]) - 1
+            else:
+                self.frame_index = 0
 
     def update_action(self, new_action):
         if new_action != self.action:
@@ -88,8 +91,6 @@ class Soldier(pygame.sprite.Sprite):
             self.update_time = pygame.time.get_ticks()
 
     def draw(self, screen):
-        if not self.is_alive:
-            return
         if self.image is not None and self.rect is not None:
             if self.flip:
                 screen.blit(pygame.transform.flip(self.image, True, False), self.rect)

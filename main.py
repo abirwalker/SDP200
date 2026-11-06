@@ -28,10 +28,17 @@ while running:
     enemy.update_animation()
     enemy.move(False, False, False)
 
-    if moving_left or moving_right:
+    if not player.is_alive:
+        player.update_action(3)
+    elif player.in_air:
+        player.update_action(2)
+    elif moving_left or moving_right:
         player.update_action(1)
     else:
         player.update_action(0)
+
+    if not enemy.is_alive:
+        enemy.update_action(3)
 
     for event in pygame.event.get():
         if event.type == pygame.QUIT:

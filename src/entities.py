@@ -94,9 +94,13 @@ class Soldier(pygame.sprite.Sprite):
             self.update_time = pygame.time.get_ticks()
 
     def draw(self, screen):
-        if self.death_time > 0 and pygame.time.get_ticks() - self.death_time > 1500:
-            self.kill()
-            return
+        if self.death_time > 0:
+            elapsed = pygame.time.get_ticks() - self.death_time
+            if elapsed > 900:
+                self.kill()
+                return
+            if elapsed > 250 and (elapsed // 80) % 2 == 0:
+                return
         if self.image is not None and self.rect is not None:
             if self.flip:
                 screen.blit(pygame.transform.flip(self.image, True, False), self.rect)

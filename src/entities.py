@@ -3,6 +3,7 @@ import os
 import pygame
 
 from src.items import Bullet
+from src.settings import ENEMY_VISION, GRAVITY, JUMP_FORCE, SHOOT_COOLDOWN
 
 
 class Soldier(pygame.sprite.Sprite):
@@ -21,7 +22,7 @@ class Soldier(pygame.sprite.Sprite):
         self.move_counter = 0
         self.idling = False
         self.idling_counter = 0
-        self.vision = pygame.Rect(0, 0, 150, 20)
+        self.vision = pygame.Rect(0, 0, ENEMY_VISION, 20)
 
         self.animation_list = []
         self.frame_index = 0
@@ -70,10 +71,10 @@ class Soldier(pygame.sprite.Sprite):
             self.direction = 1
 
         if jump and not self.in_air:
-            self.vel_y = -10
+            self.vel_y = JUMP_FORCE
             self.in_air = True
 
-        self.vel_y += 0.75
+        self.vel_y += GRAVITY
         self.vel_y = min(self.vel_y, 10)
         dy += self.vel_y
 
@@ -87,7 +88,7 @@ class Soldier(pygame.sprite.Sprite):
 
     def shoot(self, bullet_group):
         if self.shoot_cooldown == 0 and self.rect is not None:
-            self.shoot_cooldown = 20
+            self.shoot_cooldown = SHOOT_COOLDOWN
             bx = self.rect.centerx + int(0.6 * self.rect.width * self.direction)
             by = self.rect.centery
             bullet_group.add(Bullet(bx, by, self.direction))

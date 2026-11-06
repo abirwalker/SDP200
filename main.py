@@ -2,7 +2,16 @@ import pygame
 
 from src.behavior import update_enemy
 from src.entities import Soldier
-from src.settings import BG_COLOR, FPS, PLAYER_SPEED, SCREEN_HEIGHT, SCREEN_WIDTH
+from src.settings import (
+    BG_COLOR,
+    ENEMY_DAMAGE,
+    ENEMY_SPEED,
+    FPS,
+    PLAYER_DAMAGE,
+    PLAYER_SPEED,
+    SCREEN_HEIGHT,
+    SCREEN_WIDTH,
+)
 
 pygame.init()
 
@@ -10,7 +19,7 @@ screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
 clock = pygame.time.Clock()
 
 player = Soldier("player", 200, 200, 2, PLAYER_SPEED)
-enemy = Soldier("enemy", 500, 200, 2, 2)
+enemy = Soldier("enemy", 500, 200, 2, ENEMY_SPEED)
 bullet_group = pygame.sprite.Group()
 
 moving_left = False
@@ -80,13 +89,13 @@ while running:
     for bullet in bullet_group:
         if player.rect and bullet.rect and player.rect.colliderect(bullet.rect):
             if player.is_alive:
-                player.health -= 10
+                player.health -= ENEMY_DAMAGE
                 bullet.kill()
                 if player.health <= 0:
                     player.is_alive = False
         if enemy.rect and bullet.rect and enemy.rect.colliderect(bullet.rect):
             if enemy.is_alive:
-                enemy.health -= 25
+                enemy.health -= PLAYER_DAMAGE
                 bullet.kill()
                 if enemy.health <= 0:
                     enemy.is_alive = False

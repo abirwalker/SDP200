@@ -1,5 +1,7 @@
 import random
 
+from src.settings import ENEMY_VISION
+
 
 def update_enemy(enemy, player, bullet_group):
     if not enemy.is_alive or not player.is_alive or not enemy.rect or not player.rect:
@@ -7,7 +9,7 @@ def update_enemy(enemy, player, bullet_group):
 
     # i can do stealth kill from behind
     enemy.vision.center = (
-        enemy.rect.centerx + 75 * enemy.direction,
+        enemy.rect.centerx + (ENEMY_VISION // 2) * enemy.direction,
         enemy.rect.centery,
     )
 

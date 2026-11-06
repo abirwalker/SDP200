@@ -1,7 +1,6 @@
 import pygame
 
 from src.entities import Soldier
-from src.items import Bullet
 from src.settings import BG_COLOR, FPS, PLAYER_SPEED, SCREEN_HEIGHT, SCREEN_WIDTH
 
 pygame.init()
@@ -22,10 +21,10 @@ running = True
 while running:
     clock.tick(FPS)
 
-    player.update_animation()
+    player.update()
     player.move(moving_left, moving_right, jump)
 
-    enemy.update_animation()
+    enemy.update()
     enemy.move(False, False, False)
 
     if not player.is_alive:
@@ -72,12 +71,8 @@ while running:
             if event.button == 1:
                 shoot = False
 
-    if shoot and player.rect is not None:
-        bullet_x = player.rect.centerx + (0.6 * player.rect.size[0] * player.direction)
-        bullet_y = player.rect.centery
-        bullet = Bullet(int(bullet_x), int(bullet_y), player.direction)
-        bullet_group.add(bullet)
-        shoot = False
+    if shoot and player.is_alive:
+        player.shoot(bullet_group)
 
     bullet_group.update()
 

@@ -2,6 +2,8 @@ import os
 
 import pygame
 
+from src.items import Bullet
+
 
 class Soldier(pygame.sprite.Sprite):
     def __init__(self, char_type, x, y, scale, speed):
@@ -10,6 +12,7 @@ class Soldier(pygame.sprite.Sprite):
         self.is_alive = True
         self.health = 100
         self.speed = speed
+        self.shoot_cooldown = 0
         self.flip = False
         self.vel_y = 0
         self.in_air = False
@@ -40,6 +43,11 @@ class Soldier(pygame.sprite.Sprite):
         self.image = self.animation_list[self.action][self.frame_index]
         self.rect = self.image.get_rect()
         self.rect.center = (x, y)
+
+    def update(self):
+        self.update_animation()
+        if self.shoot_cooldown > 0:
+            self.shoot_cooldown -= 1
 
     def move(self, moving_left, moving_right, jump):
         if not self.rect or not self.is_alive:
@@ -72,6 +80,13 @@ class Soldier(pygame.sprite.Sprite):
 
         self.rect.x += dx
         self.rect.y += dy
+
+    def shoot(self, bullet_group):
+        if self.shoot_cooldown == 0 and self.rect is not None:
+            self.shoot_cooldown = 20
+            bx = self.rect.centerx + int(0.6 * self.rect.width * self.direction)
+            by = self.rect.centery
+            bullet_group.add(Bullet(bx, by, self.direction))
 
     def update_animation(self):
         ANIMATION_COOLDOWN = 100

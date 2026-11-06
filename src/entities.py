@@ -18,6 +18,10 @@ class Soldier(pygame.sprite.Sprite):
         self.in_air = False
         self.direction = 1
         self.death_time = 0
+        self.move_counter = 0
+        self.idling = False
+        self.idling_counter = 0
+        self.vision = pygame.Rect(0, 0, 150, 20)
 
         self.animation_list = []
         self.frame_index = 0

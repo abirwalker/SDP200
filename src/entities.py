@@ -4,8 +4,11 @@ import pygame
 
 
 class Soldier(pygame.sprite.Sprite):
-    def __init__(self, x, y, scale, speed):
+    def __init__(self, char_type, x, y, scale, speed):
         pygame.sprite.Sprite.__init__(self)
+        self.char_type = char_type
+        self.is_alive = True
+        self.health = 100
         self.speed = speed
         self.flip = False
         self.vel_y = 0
@@ -20,9 +23,13 @@ class Soldier(pygame.sprite.Sprite):
         animation_types = ["Idle", "Run"]
         for anim in animation_types:
             temp_list = []
-            num_of_frames = len(os.listdir(f"shooter_assets/img/player/{anim}"))
+            num_of_frames = len(
+                os.listdir(f"shooter_assets/img/{self.char_type}/{anim}")
+            )
             for i in range(num_of_frames):
-                img = pygame.image.load(f"shooter_assets/img/player/{anim}/{i}.png")
+                img = pygame.image.load(
+                    f"shooter_assets/img/{self.char_type}/{anim}/{i}.png"
+                )
                 w = int(img.get_width() * scale)
                 h = int(img.get_height() * scale)
                 img = pygame.transform.scale(img, (w, h))
@@ -34,7 +41,7 @@ class Soldier(pygame.sprite.Sprite):
         self.rect.center = (x, y)
 
     def move(self, moving_left, moving_right, jump):
-        if not self.rect:
+        if not self.rect or not self.is_alive:
             return
 
         dx = 0
@@ -81,6 +88,8 @@ class Soldier(pygame.sprite.Sprite):
             self.update_time = pygame.time.get_ticks()
 
     def draw(self, screen):
+        if not self.is_alive:
+            return
         if self.image is not None and self.rect is not None:
             if self.flip:
                 screen.blit(pygame.transform.flip(self.image, True, False), self.rect)

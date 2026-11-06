@@ -9,7 +9,8 @@ pygame.init()
 screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
 clock = pygame.time.Clock()
 
-player = Soldier(200, 200, 2, PLAYER_SPEED)
+player = Soldier("player", 200, 200, 2, PLAYER_SPEED)
+enemy = Soldier("enemy", 500, 200, 2, PLAYER_SPEED)
 bullet_group = pygame.sprite.Group()
 
 moving_left = False
@@ -23,6 +24,9 @@ while running:
 
     player.update_animation()
     player.move(moving_left, moving_right, jump)
+
+    enemy.update_animation()
+    enemy.move(False, False, False)
 
     if moving_left or moving_right:
         player.update_action(1)
@@ -70,9 +74,18 @@ while running:
 
     bullet_group.update()
 
+    for bullet in bullet_group:
+        if enemy.rect and bullet.rect and enemy.rect.colliderect(bullet.rect):
+            if enemy.is_alive:
+                enemy.health -= 25
+                bullet.kill()
+                if enemy.health <= 0:
+                    enemy.is_alive = False
+
     screen.fill(BG_COLOR)
     pygame.draw.line(screen, (255, 0, 0), (0, 300), (SCREEN_WIDTH, 300))
     player.draw(screen)
+    enemy.draw(screen)
     bullet_group.draw(screen)
     pygame.display.update()
 

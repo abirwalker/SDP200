@@ -14,6 +14,7 @@ class Soldier(pygame.sprite.Sprite):
         self.vel_y = 0
         self.in_air = False
         self.direction = 1
+        self.death_time = 0
 
         self.animation_list = []
         self.frame_index = 0
@@ -81,6 +82,8 @@ class Soldier(pygame.sprite.Sprite):
         if self.frame_index >= len(self.animation_list[self.action]):
             if self.action == 3:
                 self.frame_index = len(self.animation_list[self.action]) - 1
+                if self.death_time == 0:
+                    self.death_time = pygame.time.get_ticks()
             else:
                 self.frame_index = 0
 
@@ -91,6 +94,9 @@ class Soldier(pygame.sprite.Sprite):
             self.update_time = pygame.time.get_ticks()
 
     def draw(self, screen):
+        if self.death_time > 0 and pygame.time.get_ticks() - self.death_time > 1500:
+            self.kill()
+            return
         if self.image is not None and self.rect is not None:
             if self.flip:
                 screen.blit(pygame.transform.flip(self.image, True, False), self.rect)

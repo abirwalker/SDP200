@@ -3,7 +3,6 @@ import pygame
 from src.behavior import update_enemy
 from src.entities import Soldier
 from src.settings import (
-    BG_COLOR,
     ENEMY_DAMAGE,
     ENEMY_SPEED,
     FPS,
@@ -12,14 +11,18 @@ from src.settings import (
     SCREEN_HEIGHT,
     SCREEN_WIDTH,
 )
+from src.world import World, load_level_data
 
 pygame.init()
 
 screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
 clock = pygame.time.Clock()
 
-player = Soldier("player", 200, 200, 2, PLAYER_SPEED)
-enemy = Soldier("enemy", 500, 200, 2, ENEMY_SPEED)
+world = World()
+world.process_data(load_level_data(1))
+
+player = Soldier("player", 300, 520, 1.65, PLAYER_SPEED)
+enemy = Soldier("enemy", 540, 460, 1.65, ENEMY_SPEED)
 bullet_group = pygame.sprite.Group()
 
 moving_left = False
@@ -32,10 +35,10 @@ while running:
     clock.tick(FPS)
 
     player.update()
-    player.move(moving_left, moving_right, jump)
+    player.move(moving_left, moving_right, jump, world.obstacle_list)
 
     enemy.update()
-    update_enemy(enemy, player, bullet_group)
+    update_enemy(enemy, player, bullet_group, world.obstacle_list)
 
     if not player.is_alive:
         player.update_action(3)
@@ -87,6 +90,9 @@ while running:
     bullet_group.update()
 
     for bullet in bullet_group:
+        for _, tile_rect in world.obstacle_list:
+            if bullet.rect and tile_rect.colliderect(bullet.rect):
+                bullet.kill()
         if player.rect and bullet.rect and player.rect.colliderect(bullet.rect):
             if player.is_alive:
                 player.health -= ENEMY_DAMAGE
@@ -100,8 +106,8 @@ while running:
                 if enemy.health <= 0:
                     enemy.is_alive = False
 
-    screen.fill(BG_COLOR)
-    pygame.draw.line(screen, (255, 0, 0), (0, 300), (SCREEN_WIDTH, 300))
+    world.draw_bg(screen)
+    world.draw(screen)
     player.draw(screen)
     enemy.draw(screen)
     bullet_group.draw(screen)

@@ -54,7 +54,7 @@ class Soldier(pygame.sprite.Sprite):
         if self.shoot_cooldown > 0:
             self.shoot_cooldown -= 1
 
-    def move(self, moving_left, moving_right, jump):
+    def move(self, moving_left, moving_right, jump, obstacle_list):
         if not self.rect or not self.is_alive:
             return
 
@@ -76,12 +76,28 @@ class Soldier(pygame.sprite.Sprite):
 
         self.vel_y += GRAVITY
         self.vel_y = min(self.vel_y, 10)
-        dy += self.vel_y
+        dy += int(self.vel_y)
+        if 0 < self.vel_y < 1:
+            dy = 1
 
-        if self.rect.bottom + dy > 300:
-            dy = 300 - self.rect.bottom
-            self.vel_y = 0
-            self.in_air = False
+        for _, tile_rect in obstacle_list:
+            if tile_rect.colliderect(
+                self.rect.x + dx, self.rect.y, self.rect.width, self.rect.height
+            ):
+                dx = 0
+
+        self.in_air = True
+        for _, tile_rect in obstacle_list:
+            if tile_rect.colliderect(
+                self.rect.x, self.rect.y + dy, self.rect.width, self.rect.height
+            ):
+                if self.vel_y < 0:
+                    self.vel_y = 0
+                    dy = tile_rect.bottom - self.rect.top
+                elif self.vel_y >= 0:
+                    self.vel_y = 0
+                    self.in_air = False
+                    dy = tile_rect.top - self.rect.bottom
 
         self.rect.x += dx
         self.rect.y += dy

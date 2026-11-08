@@ -21,8 +21,8 @@ clock = pygame.time.Clock()
 world = World()
 world.process_data(load_level_data(1))
 
-player = Soldier("player", 300, 520, 1.65, PLAYER_SPEED)
-enemy = Soldier("enemy", 540, 460, 1.65, ENEMY_SPEED)
+player = Soldier("player", 300, 520, 1.3, PLAYER_SPEED)
+enemy = Soldier("enemy", 540, 460, 1.3, ENEMY_SPEED)
 bullet_group = pygame.sprite.Group()
 
 moving_left = False

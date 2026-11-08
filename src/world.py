@@ -41,7 +41,7 @@ class World:
                     img_rect = img.get_rect()
                     img_rect.x = x * TILE_SIZE
                     img_rect.y = y * TILE_SIZE
-                    if 0 <= tile <= 8:
+                    if 0 <= tile <= 8 or tile == 12:
                         self.obstacle_list.append((img, img_rect))
                     elif 9 <= tile <= 14:
                         self.decoration_list.append((img, img_rect))

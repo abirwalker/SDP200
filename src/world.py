@@ -2,7 +2,18 @@ import csv
 
 import pygame
 
-from src.settings import BG_COLOR, COLS, ROWS, SCREEN_HEIGHT, TILE_SIZE, TILE_TYPES
+from src.entities import Soldier
+from src.settings import (
+    BG_COLOR,
+    COLS,
+    ENEMY_SPEED,
+    PLAYER_SPEED,
+    ROWS,
+    SCALE,
+    SCREEN_HEIGHT,
+    TILE_SIZE,
+    TILE_TYPES,
+)
 
 
 def load_level_data(level):
@@ -34,6 +45,9 @@ class World:
             self.tile_images.append(img)
 
     def process_data(self, data):
+        player = None
+        enemy_group = pygame.sprite.Group()
+
         for y, row in enumerate(data):
             for x, tile in enumerate(row):
                 if tile >= 0:
@@ -45,25 +59,55 @@ class World:
                         self.obstacle_list.append((img, img_rect))
                     elif 9 <= tile <= 14:
                         self.decoration_list.append((img, img_rect))
+                    elif tile == 15:
+                        player = Soldier("player", 0, 0, SCALE, PLAYER_SPEED)
+                        if player.rect is not None:
+                            player.rect.midbottom = (
+                                x * TILE_SIZE + TILE_SIZE // 2,
+                                (y + 1) * TILE_SIZE,
+                            )
+                    elif tile == 16:
+                        enemy = Soldier("enemy", 0, 0, SCALE, ENEMY_SPEED)
+                        if enemy.rect is not None:
+                            enemy.rect.midbottom = (
+                                x * TILE_SIZE + TILE_SIZE // 2,
+                                (y + 1) * TILE_SIZE,
+                            )
+                        enemy_group.add(enemy)
 
-    def draw_bg(self, screen):
+        return player, enemy_group
+
+    def draw_bg(self, screen, bg_scroll):
         screen.fill(BG_COLOR)
-        screen.blit(self.sky_img, (0, 0))
-        screen.blit(
-            self.mountain_img,
-            (0, SCREEN_HEIGHT - self.mountain_img.get_height() - 300),
-        )
-        screen.blit(
-            self.pine1_img,
-            (0, SCREEN_HEIGHT - self.pine1_img.get_height() - 150),
-        )
-        screen.blit(
-            self.pine2_img,
-            (0, SCREEN_HEIGHT - self.pine2_img.get_height()),
-        )
+        width = self.sky_img.get_width()
+        for x in range(5):
+            screen.blit(self.sky_img, (x * width - bg_scroll * 0.5, 0))
+            screen.blit(
+                self.mountain_img,
+                (
+                    x * width - bg_scroll * 0.6,
+                    SCREEN_HEIGHT - self.mountain_img.get_height() - 300,
+                ),
+            )
+            screen.blit(
+                self.pine1_img,
+                (
+                    x * width - bg_scroll * 0.7,
+                    SCREEN_HEIGHT - self.pine1_img.get_height() - 150,
+                ),
+            )
+            screen.blit(
+                self.pine2_img,
+                (
+                    x * width - bg_scroll * 0.8,
+                    SCREEN_HEIGHT - self.pine2_img.get_height(),
+                ),
+            )
 
-    def draw(self, screen):
+    def draw(self, screen, screen_scroll):
         for img, rect in self.obstacle_list:
+            rect.x += screen_scroll
             screen.blit(img, rect)
         for img, rect in self.decoration_list:
+            rect.x += screen_scroll
             screen.blit(img, rect)

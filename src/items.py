@@ -13,10 +13,11 @@ class Bullet(pygame.sprite.Sprite):
         self.rect.center = (x, y)
         self.direction = direction
 
-    def update(self):
+    def update(self, screen_scroll=0):
         if not self.rect:
             return
-        self.rect.x += self.direction * self.speed
+        self.rect.x += self.direction * self.speed + screen_scroll
+        self.start_x += screen_scroll
         if (
             self.rect.right < 0
             or self.rect.left > SCREEN_WIDTH

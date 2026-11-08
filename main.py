@@ -1,13 +1,10 @@
 import pygame
 
 from src.behavior import update_enemy
-from src.entities import Soldier
 from src.settings import (
     ENEMY_DAMAGE,
-    ENEMY_SPEED,
     FPS,
     PLAYER_DAMAGE,
-    PLAYER_SPEED,
     SCREEN_HEIGHT,
     SCREEN_WIDTH,
 )
@@ -19,11 +16,11 @@ screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
 clock = pygame.time.Clock()
 
 world = World()
-world.process_data(load_level_data(1))
-
-player = Soldier("player", 300, 520, 1.3, PLAYER_SPEED)
-enemy = Soldier("enemy", 540, 460, 1.3, ENEMY_SPEED)
+player, enemy_group = world.process_data(load_level_data(1))
 bullet_group = pygame.sprite.Group()
+
+bg_scroll = 0
+screen_scroll = 0
 
 moving_left = False
 moving_right = False
@@ -33,24 +30,6 @@ shoot = False
 running = True
 while running:
     clock.tick(FPS)
-
-    player.update()
-    player.move(moving_left, moving_right, jump, world.obstacle_list)
-
-    enemy.update()
-    update_enemy(enemy, player, bullet_group, world.obstacle_list)
-
-    if not player.is_alive:
-        player.update_action(3)
-    elif player.in_air:
-        player.update_action(2)
-    elif moving_left or moving_right:
-        player.update_action(1)
-    else:
-        player.update_action(0)
-
-    if not enemy.is_alive:
-        enemy.update_action(3)
 
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
@@ -84,32 +63,63 @@ while running:
             if event.button == 1:
                 shoot = False
 
-    if shoot and player.is_alive:
-        player.shoot(bullet_group)
+    if player is not None and player.is_alive:
+        if shoot:
+            player.shoot(bullet_group)
+        if player.in_air:
+            player.update_action(2)
+        elif moving_left or moving_right:
+            player.update_action(1)
+        else:
+            player.update_action(0)
+        screen_scroll = player.move(
+            moving_left, moving_right, jump, world.obstacle_list, bg_scroll
+        )
+        bg_scroll -= screen_scroll
+    else:
+        screen_scroll = 0
+        if player is not None:
+            player.update_action(3)
 
-    bullet_group.update()
+    world.draw_bg(screen, bg_scroll)
+    world.draw(screen, screen_scroll)
+
+    if player is not None:
+        player.update()
+        player.draw(screen)
+
+    for enemy in enemy_group:
+        enemy.update(screen_scroll)
+        update_enemy(enemy, player, bullet_group, world.obstacle_list)
+        if not enemy.is_alive:
+            enemy.update_action(3)
+        enemy.draw(screen)
+
+    bullet_group.update(screen_scroll)
 
     for bullet in bullet_group:
         for _, tile_rect in world.obstacle_list:
             if bullet.rect and tile_rect.colliderect(bullet.rect):
                 bullet.kill()
-        if player.rect and bullet.rect and player.rect.colliderect(bullet.rect):
+        if (
+            player is not None
+            and player.rect
+            and bullet.rect
+            and player.rect.colliderect(bullet.rect)
+        ):
             if player.is_alive:
                 player.health -= ENEMY_DAMAGE
                 bullet.kill()
                 if player.health <= 0:
                     player.is_alive = False
-        if enemy.rect and bullet.rect and enemy.rect.colliderect(bullet.rect):
-            if enemy.is_alive:
-                enemy.health -= PLAYER_DAMAGE
-                bullet.kill()
-                if enemy.health <= 0:
-                    enemy.is_alive = False
+        for enemy in enemy_group:
+            if enemy.rect and bullet.rect and enemy.rect.colliderect(bullet.rect):
+                if enemy.is_alive:
+                    enemy.health -= PLAYER_DAMAGE
+                    bullet.kill()
+                    if enemy.health <= 0:
+                        enemy.is_alive = False
 
-    world.draw_bg(screen)
-    world.draw(screen)
-    player.draw(screen)
-    enemy.draw(screen)
     bullet_group.draw(screen)
     pygame.display.update()
 

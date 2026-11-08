@@ -3,7 +3,16 @@ import os
 import pygame
 
 from src.items import Bullet
-from src.settings import ENEMY_VISION, GRAVITY, JUMP_FORCE, SHOOT_COOLDOWN
+from src.settings import (
+    COLS,
+    ENEMY_VISION,
+    GRAVITY,
+    JUMP_FORCE,
+    SCREEN_WIDTH,
+    SCROLL_THRESH,
+    SHOOT_COOLDOWN,
+    TILE_SIZE,
+)
 
 
 class Soldier(pygame.sprite.Sprite):
@@ -49,14 +58,17 @@ class Soldier(pygame.sprite.Sprite):
         self.rect = self.image.get_rect()
         self.rect.center = (x, y)
 
-    def update(self):
+    def update(self, screen_scroll=0):
         self.update_animation()
         if self.shoot_cooldown > 0:
             self.shoot_cooldown -= 1
+        if self.char_type == "enemy" and self.rect is not None:
+            self.rect.x += screen_scroll
 
-    def move(self, moving_left, moving_right, jump, obstacle_list):
+    def move(self, moving_left, moving_right, jump, obstacle_list, bg_scroll=0):
+        screen_scroll = 0
         if not self.rect or not self.is_alive:
-            return
+            return screen_scroll
 
         dx = 0
         dy = 0
@@ -99,8 +111,23 @@ class Soldier(pygame.sprite.Sprite):
                     self.in_air = False
                     dy = tile_rect.top - self.rect.bottom
 
+        if self.char_type == "player":
+            if self.rect.left + dx < 0 or self.rect.right + dx > SCREEN_WIDTH:
+                dx = 0
+
         self.rect.x += dx
         self.rect.y += dy
+
+        if self.char_type == "player":
+            if (
+                dx > 0
+                and self.rect.right > SCREEN_WIDTH - SCROLL_THRESH
+                and bg_scroll < COLS * TILE_SIZE - SCREEN_WIDTH
+            ) or (dx < 0 and self.rect.left < SCROLL_THRESH and bg_scroll > abs(dx)):
+                self.rect.x -= dx
+                screen_scroll = -dx
+
+        return screen_scroll
 
     def shoot(self, bullet_group):
         if self.shoot_cooldown == 0 and self.rect is not None:

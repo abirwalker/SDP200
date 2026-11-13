@@ -76,6 +76,11 @@ while running:
             moving_left, moving_right, jump, world.obstacle_list, bg_scroll
         )
         bg_scroll -= screen_scroll
+
+        # void death or sunk through water to bottom
+        if player.rect is not None and player.rect.bottom > SCREEN_HEIGHT:
+            player.health = 0
+            player.is_alive = False
     else:
         screen_scroll = 0
         if player is not None:

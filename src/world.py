@@ -30,6 +30,7 @@ class World:
     def __init__(self):
         self.obstacle_list = []
         self.decoration_list = []
+        self.water_list = []
 
         self.sky_img = pygame.image.load("shooter_assets/img/background/sky_cloud.png")
         self.mountain_img = pygame.image.load(
@@ -57,7 +58,9 @@ class World:
                     img_rect.y = y * TILE_SIZE
                     if 0 <= tile <= 8 or tile == 12:
                         self.obstacle_list.append((img, img_rect))
-                    elif 9 <= tile <= 14:
+                    elif tile in (9, 10):
+                        self.water_list.append((img, img_rect))
+                    elif 11 <= tile <= 14:
                         self.decoration_list.append((img, img_rect))
                     elif tile == 15:
                         player = Soldier("player", 0, 0, SCALE, PLAYER_SPEED)
@@ -106,6 +109,9 @@ class World:
 
     def draw(self, screen, screen_scroll):
         for img, rect in self.obstacle_list:
+            rect.x += screen_scroll
+            screen.blit(img, rect)
+        for img, rect in self.water_list:
             rect.x += screen_scroll
             screen.blit(img, rect)
         for img, rect in self.decoration_list:

@@ -15,6 +15,96 @@ pygame.init()
 screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
 clock = pygame.time.Clock()
 
+# hud is drawn on a tiny surface then scaled up 2x so it gets the same
+# chunky pixels as the tiles. all hud numbers below are in small pixels.
+HUD_SCALE = 2
+HUD_W = 96
+HUD_H = 36
+
+hud_font = pygame.font.SysFont("consolas", 11, bold=True)
+bullet_icon = pygame.image.load("shooter_assets/img/icons/bullet.png").convert_alpha()
+grenade_icon = pygame.image.load("shooter_assets/img/icons/grenade.png").convert_alpha()
+
+OUTLINE = (8, 10, 12)
+PANEL = (34, 44, 48)
+PANEL_LIGHT = (70, 86, 90)
+PANEL_DARK = (20, 26, 28)
+TEXT_COLOR = (255, 236, 190)
+LABEL_COLOR = (232, 150, 60)
+EMPTY_SEG = (14, 18, 20)
+
+
+def draw_text(surface, text, x, center_y, color):
+    # antialias off on purpose, smooth text looked wrong next to pixel art
+    shadow = hud_font.render(text, False, OUTLINE)
+    label = hud_font.render(text, False, color)
+    rect = label.get_rect(midleft=(x, center_y))
+    surface.blit(shadow, (rect.x + 1, rect.y + 1))
+    surface.blit(label, rect)
+
+
+def draw_panel(surface, w, h):
+    # two overlapping rects = 1px outline with the corners cut off
+    pygame.draw.rect(surface, OUTLINE, (1, 0, w - 2, h))
+    pygame.draw.rect(surface, OUTLINE, (0, 1, w, h - 2))
+    pygame.draw.rect(surface, PANEL, (1, 1, w - 2, h - 2))
+    # bevel: light on top/left, dark on bottom/right
+    pygame.draw.line(surface, PANEL_LIGHT, (2, 1), (w - 3, 1))
+    pygame.draw.line(surface, PANEL_LIGHT, (1, 2), (1, h - 3))
+    pygame.draw.line(surface, PANEL_DARK, (2, h - 2), (w - 3, h - 2))
+    pygame.draw.line(surface, PANEL_DARK, (w - 2, 2), (w - 2, h - 3))
+
+
+def draw_health_bar(surface, x, y, health_ratio):
+    segments = 10
+    seg_w = 6
+    seg_h = 6
+
+    if health_ratio > 0.6:
+        color = (100, 200, 80)
+        shine = (170, 240, 140)
+    elif health_ratio > 0.3:
+        color = (236, 190, 50)
+        shine = (255, 236, 140)
+    else:
+        color = (216, 60, 50)
+        shine = (255, 130, 110)
+
+    # round up so 1 hp still shows one block
+    filled = int(health_ratio * segments + 0.99)
+
+    pygame.draw.rect(surface, OUTLINE, (x - 1, y - 1, segments * (seg_w + 1) + 1, seg_h + 2))
+    for i in range(segments):
+        seg_x = x + i * (seg_w + 1)
+        if i < filled:
+            pygame.draw.rect(surface, color, (seg_x, y, seg_w, seg_h))
+            pygame.draw.line(surface, shine, (seg_x, y), (seg_x + seg_w - 1, y))
+        else:
+            pygame.draw.rect(surface, EMPTY_SEG, (seg_x, y, seg_w, seg_h))
+
+
+def draw_hud(surface, player):
+    if player is None:
+        return
+
+    hud = pygame.Surface((HUD_W, HUD_H), pygame.SRCALPHA)
+    draw_panel(hud, HUD_W, HUD_H)
+
+    health_ratio = max(0, player.health) / player.max_health
+    draw_text(hud, "HP", 5, 10, LABEL_COLOR)
+    draw_health_bar(hud, 20, 7, health_ratio)
+
+    bullet_rect = bullet_icon.get_rect(center=(10, 25))
+    hud.blit(bullet_icon, bullet_rect)
+    draw_text(hud, str(player.ammo), bullet_rect.right + 3, 25, TEXT_COLOR)
+
+    grenade_rect = grenade_icon.get_rect(center=(54, 25))
+    hud.blit(grenade_icon, grenade_rect)
+    draw_text(hud, str(player.grenades), grenade_rect.right + 3, 25, TEXT_COLOR)
+
+    surface.blit(pygame.transform.scale_by(hud, HUD_SCALE), (12, 12))
+
+
 world = World()
 player, enemy_group = world.process_data(load_level_data(1))
 bullet_group = pygame.sprite.Group()
@@ -77,13 +167,19 @@ while running:
         )
         bg_scroll -= screen_scroll
 
-        # void death or sunk through water to bottom
-        if player.rect is not None and player.rect.bottom > SCREEN_HEIGHT:
+        for _, tile_rect in world.water_list:
+            if player.rect and tile_rect.colliderect(player.rect):
+                player.health = 0
+                player.is_alive = False
+                player.drowning = True
+
+        if player.rect is not None and player.rect.bottom >= SCREEN_HEIGHT:
             player.health = 0
             player.is_alive = False
+            player.void_falling = True
     else:
         screen_scroll = 0
-        if player is not None:
+        if player is not None and not player.drowning and not player.void_falling:
             player.update_action(3)
 
     world.draw_bg(screen, bg_scroll)
@@ -96,7 +192,15 @@ while running:
     for enemy in enemy_group:
         enemy.update(screen_scroll)
         update_enemy(enemy, player, bullet_group, world.obstacle_list)
-        if not enemy.is_alive:
+
+        if enemy.rect and enemy.rect.top > SCREEN_HEIGHT:
+            enemy.kill()
+        for _, tile_rect in world.water_list:
+            if enemy.rect and tile_rect.colliderect(enemy.rect):
+                enemy.is_alive = False
+                enemy.drowning = True
+
+        if not enemy.is_alive and not enemy.drowning:
             enemy.update_action(3)
         enemy.draw(screen)
 
@@ -126,6 +230,7 @@ while running:
                         enemy.is_alive = False
 
     bullet_group.draw(screen)
+    draw_hud(screen, player)
     pygame.display.update()
 
 pygame.quit()

@@ -8,6 +8,9 @@ from src.settings import (
     ENEMY_VISION,
     GRAVITY,
     JUMP_FORCE,
+    PLAYER_AMMO,
+    PLAYER_GRENADES,
+    SCREEN_HEIGHT,
     SCREEN_WIDTH,
     SCROLL_THRESH,
     SHOOT_COOLDOWN,
@@ -21,6 +24,9 @@ class Soldier(pygame.sprite.Sprite):
         self.char_type = char_type
         self.is_alive = True
         self.health = 100
+        self.max_health = self.health
+        self.ammo = PLAYER_AMMO if char_type == "player" else 999
+        self.grenades = PLAYER_GRENADES if char_type == "player" else 0
         self.speed = speed
         self.shoot_cooldown = 0
         self.flip = False
@@ -32,6 +38,9 @@ class Soldier(pygame.sprite.Sprite):
         self.idling = False
         self.idling_counter = 0
         self.vision = pygame.Rect(0, 0, ENEMY_VISION, 20)
+        self.drowning = False
+        self.drown_alpha = 255
+        self.void_falling = False
 
         self.animation_list = []
         self.frame_index = 0
@@ -64,6 +73,17 @@ class Soldier(pygame.sprite.Sprite):
             self.shoot_cooldown -= 1
         if self.char_type == "enemy" and self.rect is not None:
             self.rect.x += screen_scroll
+
+        if self.drowning and self.rect is not None:
+            self.rect.y += 2
+            self.drown_alpha = max(0, self.drown_alpha - 5)
+            if self.drown_alpha <= 0:
+                self.kill()
+
+        if self.void_falling and self.rect is not None:
+            self.rect.y += 3
+            if self.rect.top > SCREEN_HEIGHT + 40:
+                self.kill()
 
     def move(self, moving_left, moving_right, jump, obstacle_list, bg_scroll=0):
         screen_scroll = 0
@@ -130,11 +150,13 @@ class Soldier(pygame.sprite.Sprite):
         return screen_scroll
 
     def shoot(self, bullet_group):
-        if self.shoot_cooldown == 0 and self.rect is not None:
+        if self.shoot_cooldown == 0 and self.rect is not None and self.ammo > 0:
             self.shoot_cooldown = SHOOT_COOLDOWN
             bx = self.rect.centerx + int(0.6 * self.rect.width * self.direction)
             by = self.rect.centery
             bullet_group.add(Bullet(bx, by, self.direction))
+            if self.char_type == "player":
+                self.ammo -= 1
 
     def update_animation(self):
         ANIMATION_COOLDOWN = 100
@@ -157,6 +179,19 @@ class Soldier(pygame.sprite.Sprite):
             self.update_time = pygame.time.get_ticks()
 
     def draw(self, screen):
+        if self.drowning:
+            if self.image is not None and self.rect is not None:
+                img = self.image.copy()
+                if self.flip:
+                    img = pygame.transform.flip(img, True, False)
+                img.set_alpha(self.drown_alpha)
+                screen.blit(img, self.rect)
+            return
+
+        if self.void_falling:
+            if (pygame.time.get_ticks() // 60) % 2 == 0:
+                return
+
         if self.death_time > 0:
             elapsed = pygame.time.get_ticks() - self.death_time
             if elapsed > 900:
@@ -164,6 +199,7 @@ class Soldier(pygame.sprite.Sprite):
                 return
             if elapsed > 250 and (elapsed // 80) % 2 == 0:
                 return
+
         if self.image is not None and self.rect is not None:
             if self.flip:
                 screen.blit(pygame.transform.flip(self.image, True, False), self.rect)

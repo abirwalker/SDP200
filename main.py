@@ -4,10 +4,13 @@ from src.behavior import update_enemy
 from src.settings import (
     ENEMY_DAMAGE,
     FPS,
+    GRENADE_DAMAGE,
+    GRENADE_RADIUS,
     PLAYER_DAMAGE,
     SCREEN_HEIGHT,
     SCREEN_WIDTH,
 )
+from src.items import Explosion
 from src.world import World, load_level_data
 
 pygame.init()
@@ -108,6 +111,23 @@ def draw_hud(surface, player):
 world = World()
 player, enemy_group = world.process_data(load_level_data(1))
 bullet_group = pygame.sprite.Group()
+grenade_group = pygame.sprite.Group()
+explosion_group = pygame.sprite.Group()
+
+
+def explode(x, y):
+    explosion_group.add(Explosion(x, y, 0.5))
+    targets = list(enemy_group)
+    if player is not None:
+        targets.append(player)
+    for target in targets:
+        if not target.is_alive or not target.rect:
+            continue
+        dist = pygame.math.Vector2(target.rect.center).distance_to((x, y))
+        if dist < GRENADE_RADIUS:
+            target.health -= GRENADE_DAMAGE
+            if target.health <= 0:
+                target.is_alive = False
 
 bg_scroll = 0
 screen_scroll = 0
@@ -134,6 +154,9 @@ while running:
                 jump = True
             if event.key in (pygame.K_f, pygame.K_x):
                 shoot = True
+            if event.key in (pygame.K_q, pygame.K_g):
+                if player is not None and player.is_alive:
+                    player.throw_grenade(grenade_group)
 
         if event.type == pygame.KEYUP:
             if event.key in (pygame.K_a, pygame.K_LEFT):
@@ -230,6 +253,15 @@ while running:
                         enemy.is_alive = False
 
     bullet_group.draw(screen)
+
+    for grenade in grenade_group:
+        if grenade.update(world.obstacle_list, screen_scroll) and grenade.rect:
+            explode(*grenade.rect.center)
+    grenade_group.draw(screen)
+
+    explosion_group.update(screen_scroll)
+    explosion_group.draw(screen)
+
     draw_hud(screen, player)
     pygame.display.update()
 

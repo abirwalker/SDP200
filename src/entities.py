@@ -2,7 +2,7 @@ import os
 
 import pygame
 
-from src.items import Bullet
+from src.items import Bullet, Grenade
 from src.settings import (
     COLS,
     ENEMY_VISION,
@@ -157,6 +157,13 @@ class Soldier(pygame.sprite.Sprite):
             bullet_group.add(Bullet(bx, by, self.direction))
             if self.char_type == "player":
                 self.ammo -= 1
+
+    def throw_grenade(self, grenade_group):
+        if self.grenades > 0 and self.rect is not None:
+            gx = self.rect.centerx + int(0.5 * self.rect.width * self.direction)
+            gy = self.rect.top
+            grenade_group.add(Grenade(gx, gy, self.direction))
+            self.grenades -= 1
 
     def update_animation(self):
         ANIMATION_COOLDOWN = 100

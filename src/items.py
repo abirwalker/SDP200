@@ -5,7 +5,10 @@ from src.settings import (
     BULLET_RANGE,
     BULLET_SPEED,
     GRAVITY,
+    GRENADE_BOUNCE,
     GRENADE_BOX_AMOUNT,
+    GRENADE_FRICTION,
+    GRENADE_MIN_BOUNCE,
     GRENADE_SPEED,
     GRENADE_THROW_FORCE,
     GRENADE_TIMER,
@@ -69,42 +72,53 @@ class Grenade(pygame.sprite.Sprite):
         self.timer = GRENADE_TIMER
         self.vel_y = GRENADE_THROW_FORCE
         self.speed = GRENADE_SPEED
-        self.image = pygame.image.load("shooter_assets/img/icons/grenade.png")
-        self.rect = self.image.get_rect()
-        self.rect.center = (x, y)
+        self.original_image = pygame.image.load("shooter_assets/img/icons/grenade.png")
+        self.image = self.original_image
+        self.angle = 0
+        # hitbox is used for collisions, rect is just where the spinning image is drawn
+        self.hitbox = self.image.get_rect()
+        self.hitbox.center = (x, y)
+        self.rect = self.image.get_rect(center=self.hitbox.center)
         self.direction = direction
 
     def update(self, obstacle_list, screen_scroll=0):
         """returns True on the frame the fuse runs out"""
-        if not self.rect:
-            return False
-
         self.vel_y += GRAVITY
         dx = self.direction * self.speed
         dy = self.vel_y
+        box = self.hitbox
 
         for _, tile_rect in obstacle_list:
             # hit a wall: bounce back
-            if tile_rect.colliderect(
-                self.rect.x + dx, self.rect.y, self.rect.width, self.rect.height
-            ):
+            if tile_rect.colliderect(box.x + dx, box.y, box.width, box.height):
                 self.direction *= -1
+                self.speed *= 0.5
                 dx = self.direction * self.speed
-            if tile_rect.colliderect(
-                self.rect.x, self.rect.y + dy, self.rect.width, self.rect.height
-            ):
-                self.speed = 0
+            if tile_rect.colliderect(box.x, box.y + dy, box.width, box.height):
                 if self.vel_y < 0:
+                    # hit a ceiling: stop going up but keep moving sideways
                     self.vel_y = 0
-                    dy = tile_rect.bottom - self.rect.top
+                    dy = tile_rect.bottom - box.top
                 else:
-                    self.vel_y = 0
-                    dy = tile_rect.top - self.rect.bottom
+                    dy = tile_rect.top - box.bottom
+                    # hit the ground: small bounce, then roll and slow down
+                    if self.vel_y > GRENADE_MIN_BOUNCE:
+                        self.vel_y = -self.vel_y * GRENADE_BOUNCE
+                    else:
+                        self.vel_y = 0
+                    self.speed *= GRENADE_FRICTION
+                    if self.speed < 0.5:
+                        self.speed = 0
 
-        self.rect.x += int(dx) + screen_scroll
-        self.rect.y += int(dy)
+        box.x += int(dx) + screen_scroll
+        box.y += int(dy)
 
-        if self.rect.top > SCREEN_HEIGHT:
+        # spin while moving, slows down as it rolls to a stop
+        self.angle -= self.direction * self.speed * 3
+        self.image = pygame.transform.rotate(self.original_image, self.angle)
+        self.rect = self.image.get_rect(center=box.center)
+
+        if box.top > SCREEN_HEIGHT:
             self.kill()
             return False
 

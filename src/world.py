@@ -3,6 +3,7 @@ import csv
 import pygame
 
 from src.entities import Soldier
+from src.items import ItemBox
 from src.settings import (
     BG_COLOR,
     COLS,
@@ -48,6 +49,7 @@ class World:
     def process_data(self, data):
         player = None
         enemy_group = pygame.sprite.Group()
+        item_box_group = pygame.sprite.Group()
 
         for y, row in enumerate(data):
             for x, tile in enumerate(row):
@@ -77,8 +79,16 @@ class World:
                                 (y + 1) * TILE_SIZE,
                             )
                         enemy_group.add(enemy)
+                    elif tile in (17, 18, 19):
+                        item_types = {17: "ammo", 18: "grenade", 19: "health"}
+                        item_box = ItemBox(
+                            item_types[tile],
+                            x * TILE_SIZE + TILE_SIZE // 2,
+                            (y + 1) * TILE_SIZE,
+                        )
+                        item_box_group.add(item_box)
 
-        return player, enemy_group
+        return player, enemy_group, item_box_group
 
     def draw_bg(self, screen, bg_scroll):
         screen.fill(BG_COLOR)

@@ -106,7 +106,7 @@ def draw_hud(surface, player):
 
 
 world = World()
-player, enemy_group = world.process_data(load_level_data(1))
+player, enemy_group, item_box_group = world.process_data(load_level_data(1))
 bullet_group = pygame.sprite.Group()
 
 bg_scroll = 0
@@ -184,6 +184,9 @@ while running:
 
     world.draw_bg(screen, bg_scroll)
     world.draw(screen, screen_scroll)
+
+    item_box_group.update(screen_scroll, player)
+    item_box_group.draw(screen)
 
     if player is not None:
         player.update()

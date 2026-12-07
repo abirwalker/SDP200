@@ -5,3 +5,4 @@ __pycache__/
 .vscode/
 .zed/
 CSE 200*.docx
+save_data.json

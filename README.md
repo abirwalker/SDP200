@@ -17,7 +17,7 @@ Run, jump and shoot your way through 7 levels. Fight enemy soldiers, throw bounc
 - **Options screen**: resolution, window or fullscreen, volume and mute.
 - **Sound controls**: mute, volume up and down from anywhere, with an on-screen volume bar.
 - **High score** and settings are saved between sessions.
-- **Admin mode** (password protected): god mode, unlimited ammo, flying and level select.
+- **Admin mode** (password protected): immortal mode, unlimited ammo, flying and level select.
 
 ## Requirements
 
@@ -111,7 +111,7 @@ Admin mode is hidden. On the main menu press **Ctrl + Shift + A**.
 
 | Admin option | What it does |
 |---|---|
-| God mode | You can't be hurt. Falling into water or a gap puts you back on the last solid ground. |
+| Immortal mode | You can't be hurt. Falling into water or a gap puts you back on the last solid ground. |
 | Unlimited ammo | Bullets and grenades never run out. |
 | Fly | Hold jump to fly anywhere in the level. |
 | Start level | Start a run from any level. |

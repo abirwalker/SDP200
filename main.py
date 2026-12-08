@@ -165,7 +165,7 @@ class Game:
         # admin mode: unlocked with a password for this session only
         self.admin = {
             "logged_in": False,
-            "god": True,
+            "immortal": True,
             "ammo": True,
             "fly": False,
             "level": 1,
@@ -192,7 +192,7 @@ class Game:
         self.new_best = False
         admin = self.admin
         self.admin_run = admin["logged_in"] and (
-            admin["god"] or admin["ammo"] or admin["fly"]
+            admin["immortal"] or admin["ammo"] or admin["fly"]
         )
         self.weapon_index = 0
         # admins get every gun straight away
@@ -222,12 +222,12 @@ class Game:
             self.player.ammo = max(ammo, PLAYER_AMMO)
             self.player.grenades = max(grenades, PLAYER_GRENADES)
         if self.player is not None and self.admin_run:
-            self.player.invincible = self.admin["god"]
+            self.player.invincible = self.admin["immortal"]
             self.player.infinite_ammo = self.admin["ammo"]
             self.player.flying = self.admin["fly"]
         if self.player is not None:
             self.player.weapon = WEAPONS[self.weapon_index]
-        # last place the player stood, in level coordinates (god mode respawn)
+        # last place the player stood, in level coordinates (immortal mode respawn)
         self.safe_spot = None
 
         self.bullet_group = pygame.sprite.Group()
@@ -565,7 +565,7 @@ class Game:
             player.vel_y = 0
 
         if player.invincible:
-            self.god_mode_safety(player)
+            self.immortal_safety(player)
             return
 
         for _, tile_rect in self.world.water_list:
@@ -579,7 +579,7 @@ class Game:
             player.is_alive = False
             player.void_falling = True
 
-    def god_mode_safety(self, player):
+    def immortal_safety(self, player):
         """remember solid ground, and put the player back on it after falling
         into water or a bottomless gap instead of dying"""
         if player.rect is None:
@@ -749,7 +749,7 @@ class Game:
             powers = [
                 name
                 for name, on in (
-                    ("GOD", self.admin["god"]),
+                    ("IMMORTAL", self.admin["immortal"]),
                     ("AMMO", self.admin["ammo"]),
                     ("FLY", self.admin["fly"]),
                 )

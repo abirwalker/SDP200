@@ -1,4 +1,4 @@
-"""admin mode: password screen + admin panel (god mode, unlimited ammo,
+"""admin mode: password screen + admin panel (immortal mode, unlimited ammo,
 level select).
 
 the password is never stored. admin.json keeps only a random salt and a
@@ -161,7 +161,7 @@ class AdminLogin:
 # ---------- admin panel ----------
 
 ROWS = [
-    "GOD MODE",
+    "IMMORTAL MODE",
     "UNLIMITED AMMO",
     "FLY (HOLD JUMP)",
     "START LEVEL",
@@ -169,8 +169,8 @@ ROWS = [
     "LOG OUT",
     "BACK",
 ]
-GOD, AMMO, FLY, LEVEL, PLAY, LOGOUT, BACK = range(len(ROWS))
-TOGGLES = {GOD: "god", AMMO: "ammo", FLY: "fly"}
+IMMORTAL, AMMO, FLY, LEVEL, PLAY, LOGOUT, BACK = range(len(ROWS))
+TOGGLES = {IMMORTAL: "immortal", AMMO: "ammo", FLY: "fly"}
 FIRST_ROW_Y = 180
 ROW_GAP = 54
 LABEL_X = SCREEN_WIDTH // 2 - 290
@@ -197,7 +197,7 @@ class AdminMenu:
     """handle_event returns 'play', 'logout', 'back' or None"""
 
     def __init__(self, settings, level_count):
-        # settings is the game's admin dict: god, ammo, level
+        # settings is the game's admin dict: immortal, ammo, fly, level
         self.settings = settings
         self.level_count = level_count
         self.selected = PLAY

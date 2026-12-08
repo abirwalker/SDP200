@@ -1,5 +1,6 @@
 import pygame
 
+from src.assets import load_image
 from src.settings import (
     AMMO_BOX_AMOUNT,
     BULLET_RANGE,
@@ -19,11 +20,13 @@ from src.settings import (
 
 
 class Bullet(pygame.sprite.Sprite):
-    def __init__(self, x, y, direction):
+    def __init__(self, x, y, direction, owner):
         pygame.sprite.Sprite.__init__(self)
         self.speed = BULLET_SPEED
         self.start_x = x
-        self.image = pygame.image.load("shooter_assets/img/icons/bullet.png")
+        # "player" or "enemy", so enemies stop shooting each other
+        self.owner = owner
+        self.image = load_image("img", "icons", "bullet.png")
         self.rect = self.image.get_rect()
         self.rect.center = (x, y)
         self.direction = direction
@@ -45,25 +48,30 @@ class ItemBox(pygame.sprite.Sprite):
     def __init__(self, item_type, x, y):
         pygame.sprite.Sprite.__init__(self)
         self.item_type = item_type
-        self.image = pygame.image.load(f"shooter_assets/img/icons/{item_type}_box.png")
+        self.image = load_image("img", "icons", f"{item_type}_box.png")
         self.rect = self.image.get_rect()
         self.rect.midbottom = (x, y)
 
     def update(self, screen_scroll, player):
+        """returns True when the player picks it up"""
         if not self.rect:
-            return
+            return False
         self.rect.x += screen_scroll
 
         if player is None or not player.is_alive or not player.rect:
-            return
+            return False
         if self.rect.colliderect(player.rect):
             if self.item_type == "ammo":
                 player.ammo += AMMO_BOX_AMOUNT
             elif self.item_type == "grenade":
                 player.grenades += GRENADE_BOX_AMOUNT
             elif self.item_type == "health":
-                player.health = min(player.health + HEALTH_BOX_AMOUNT, player.max_health)
+                player.health = min(
+                    player.health + HEALTH_BOX_AMOUNT, player.max_health
+                )
             self.kill()
+            return True
+        return False
 
 
 class Grenade(pygame.sprite.Sprite):
@@ -72,7 +80,7 @@ class Grenade(pygame.sprite.Sprite):
         self.timer = GRENADE_TIMER
         self.vel_y = GRENADE_THROW_FORCE
         self.speed = GRENADE_SPEED
-        self.original_image = pygame.image.load("shooter_assets/img/icons/grenade.png")
+        self.original_image = load_image("img", "icons", "grenade.png")
         self.image = self.original_image
         self.angle = 0
         # hitbox is used for collisions, rect is just where the spinning image is drawn
@@ -132,11 +140,10 @@ class Grenade(pygame.sprite.Sprite):
 class Explosion(pygame.sprite.Sprite):
     def __init__(self, x, y, scale):
         pygame.sprite.Sprite.__init__(self)
-        self.frames = []
-        for i in range(1, 6):
-            img = pygame.image.load(f"shooter_assets/img/explosion/exp{i}.png")
-            img = pygame.transform.scale_by(img, scale)
-            self.frames.append(img)
+        self.frames = [
+            load_image("img", "explosion", f"exp{i}.png", scale=scale)
+            for i in range(1, 6)
+        ]
         self.frame_index = 0
         self.image = self.frames[0]
         self.rect = self.image.get_rect()

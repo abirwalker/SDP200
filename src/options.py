@@ -18,12 +18,14 @@ from src.ui import (
     draw_dim,
 )
 
-ROWS = ["RESOLUTION", "DISPLAY", "VOLUME", "SOUND", "BACK"]
-RESOLUTION, DISPLAY, VOLUME, SOUND, BACK = range(len(ROWS))
+ROWS = ["RESOLUTION", "DISPLAY", "VOLUME", "SOUND", "NIGHT MODE", "BACK"]
+RESOLUTION, DISPLAY, VOLUME, SOUND, NIGHT, BACK = range(len(ROWS))
+# rows that flip between two values with enter / click
+TOGGLE_ROWS = (DISPLAY, SOUND, NIGHT)
 
-FIRST_ROW_Y = 220
-ROW_GAP = 62
-LABEL_X = SCREEN_WIDTH // 2 - 270
+FIRST_ROW_Y = 200
+ROW_GAP = 58
+LABEL_X = SCREEN_WIDTH // 2 - 320
 VALUE_X = SCREEN_WIDTH // 2 + 140
 ARROW_OFFSET = 170
 ARROW_SIZE = 40
@@ -77,6 +79,8 @@ class OptionsMenu:
         elif row == SOUND:
             toggle_mute()
             game.save_settings()
+        elif row == NIGHT:
+            game.toggle_night()
 
     # ---------- input ----------
 
@@ -97,7 +101,7 @@ class OptionsMenu:
             elif key in CONFIRM_KEYS:
                 if self.selected == BACK:
                     return "back"
-                if self.selected in (DISPLAY, SOUND):
+                if self.selected in TOGGLE_ROWS:
                     self.change(self.selected, 1)
 
         elif event.type == pygame.MOUSEMOTION:
@@ -116,7 +120,7 @@ class OptionsMenu:
                     self.change(row, -1)
                 elif arrow_rect(row, 1).collidepoint(event.pos):
                     self.change(row, 1)
-                elif row in (DISPLAY, SOUND):
+                elif row in TOGGLE_ROWS:
                     self.change(row, 1)
         return None
 
@@ -131,6 +135,8 @@ class OptionsMenu:
             return "FULLSCREEN" if game.fullscreen else "WINDOW"
         if row == SOUND:
             return "MUTED" if is_muted() else "ON"
+        if row == NIGHT:
+            return "ON" if game.night else "OFF"
         return ""
 
     def draw_arrows(self, screen, row, enabled):

@@ -7,7 +7,9 @@ Run, jump and shoot your way through 7 levels. Fight enemy soldiers, throw bounc
 ## Features
 
 - **7 levels**, from easy starter levels to *Lakeside*, *Highlands*, *The Gauntlet* and *Last Stand*.
-- **Enemy AI**: enemies patrol, turn at walls and ledges, and shoot when they see you. Sneak up from behind!
+- **Enemy AI**: enemies patrol, turn at walls and ledges, and shoot when they see you. Walls and crates block their view, and you can sneak up from behind!
+- **Weapons unlocked with points**: every 1,000 points unlocks a stronger gun (SMG, shotgun, rocket launcher). Switch whenever you like.
+- **Night mode**: dark blue sky with stars and a moon, and a darker level lit around your soldier and by explosions.
 - **Grenades** that spin and bounce, with explosions and screen shake.
 - **Pickups**: ammo, grenades and health boxes.
 - **Fair ammo between levels**: each level starts you with at least 20 bullets and 5 grenades, and you keep any extra you collected.
@@ -47,7 +49,9 @@ python main.py
 | A / D or ← / → | Move |
 | W, ↑ or Space | Jump |
 | F, X or left mouse button | Shoot |
-| Q or G | Throw a grenade |
+| Q or G | Throw a grenade (one every half second) |
+| 1 – 4 | Choose a weapon (once unlocked) |
+| E or mouse wheel | Switch to the next / previous unlocked weapon |
 | Esc or P | Pause |
 
 ### Anywhere
@@ -55,6 +59,7 @@ python main.py
 | Key | Action |
 |---|---|
 | M | Mute or unmute |
+| N | Night mode on or off |
 | + / − | Volume up / down |
 | F11 or Alt + Enter | Fullscreen on or off |
 | F9 | Minimize the window (pauses the game) |
@@ -69,7 +74,7 @@ python main.py
 | Enter / R | Play again (results screen) |
 | Esc | Back / exit |
 
-The speaker button in the bottom-right corner of the menu and pause screen can also be clicked to mute.
+The pause screen also has clickable **RESUME**, **OPTIONS** and **MAIN MENU** buttons. The speaker button in the bottom-right corner of the menu and pause screen can be clicked to mute.
 
 ## Options
 
@@ -79,8 +84,22 @@ Open with the **OPTIONS** button or the **O** key.
 - **Display**: Window or Fullscreen. Fullscreen always uses your monitor's own resolution.
 - **Volume**: 0–100% in 10% steps.
 - **Sound**: On or Muted.
+- **Night mode**: On or Off (also the **N** key). Saved with your other settings.
 
 The game is always drawn at 1138×640 and scaled to the window, so the gameplay is the same at every resolution.
+
+## Weapons
+
+Your score unlocks a new weapon at every 1,000 points during a run. You keep the weapon you're holding until you switch, and a banner tells you when a new one is ready. Each unlock also gives +20 bullets.
+
+| # | Weapon | Unlocks at | Ammo per shot | What it's good at |
+|---|---|---|---|---|
+| 1 | Rifle | start | 1 | all-round |
+| 2 | SMG | 1,000 pts | 1 | very fast fire |
+| 3 | Shotgun | 2,000 pts | 3 | 5 pellets in a fan, deadly up close, short range |
+| 4 | Rocket launcher | 3,000 pts | 5 | explodes on impact and hits everyone nearby (it never hurts you) |
+
+All weapons share the normal bullet ammo. The weapon panel under your health shows the weapons you have and the next unlock. Unlocked weapons carry over to the next level and reset when you start a new run.
 
 ## Admin mode
 
@@ -97,6 +116,8 @@ Admin mode is hidden. On the main menu press **Ctrl + Shift + A**.
 | Fly | Hold jump to fly anywhere in the level. |
 | Start level | Start a run from any level. |
 
+Admin runs also start with every weapon unlocked.
+
 Admin runs are marked on screen and **don't count toward the high score**.
 
 ## Project structure
@@ -112,7 +133,9 @@ SDP200/
 │   ├── entities.py      # Soldier class (player and enemies): physics, shooting
 │   ├── behavior.py      # enemy AI
 │   ├── items.py         # Bullet, ItemBox, Grenade, Explosion
-│   ├── ui.py            # HUD, buttons, text, fades, volume widgets
+│   ├── ui.py            # HUD, buttons, text, fades, volume and weapon widgets
+│   ├── weapons.py       # weapon stats and unlock scores
+│   ├── night.py         # night sky, stars, moon, darkness and lights
 │   ├── display.py       # window size, fullscreen, 16:9 resolutions
 │   ├── options.py       # Options screen
 │   └── admin.py         # admin password screen and admin panel
@@ -146,7 +169,7 @@ These are created on your machine and are not part of the repository:
 
 | File | Contents |
 |---|---|
-| `save_data.json` | high score, volume, mute, fullscreen, window size |
+| `save_data.json` | high score, volume, mute, fullscreen, window size, night mode |
 | `admin.json` | admin password hash |
 
 Delete `save_data.json` to reset the high score and settings.

@@ -2,10 +2,13 @@ import pygame
 
 from src.assets import load_animation, play_sound
 from src.items import Bullet, Grenade
+from src.weapons import WEAPONS, bullet_image
 from src.settings import (
     COLS,
+    ENEMY_DAMAGE,
     ENEMY_VISION,
     GRAVITY,
+    GRENADE_COOLDOWN,
     JUMP_FORCE,
     PLAYER_AMMO,
     PLAYER_GRENADES,
@@ -29,6 +32,7 @@ class Soldier(pygame.sprite.Sprite):
         self.grenades = PLAYER_GRENADES if char_type == "player" else 0
         self.speed = speed
         self.shoot_cooldown = 0
+        self.grenade_cooldown = 0
         self.flip = False
         self.vel_y = 0
         self.in_air = False
@@ -50,6 +54,8 @@ class Soldier(pygame.sprite.Sprite):
         self.invincible = False
         self.infinite_ammo = False
         self.flying = False
+        # the player's current gun (enemies always use the basic rifle)
+        self.weapon = WEAPONS[0]
 
         self.animation_list = []
         self.frame_index = 0
@@ -68,6 +74,8 @@ class Soldier(pygame.sprite.Sprite):
         self.update_animation()
         if self.shoot_cooldown > 0:
             self.shoot_cooldown -= 1
+        if self.grenade_cooldown > 0:
+            self.grenade_cooldown -= 1
         if self.hurt_timer > 0:
             self.hurt_timer -= 1
         if self.char_type == "enemy" and self.rect is not None:
@@ -151,24 +159,70 @@ class Soldier(pygame.sprite.Sprite):
         return screen_scroll
 
     def shoot(self, bullet_group):
-        if self.shoot_cooldown == 0 and self.rect is not None and self.ammo > 0:
+        if self.shoot_cooldown > 0 or self.rect is None:
+            return
+        if self.char_type == "enemy":
+            if self.ammo <= 0:
+                return
             self.shoot_cooldown = SHOOT_COOLDOWN
             bx = self.rect.centerx + int(0.6 * self.rect.width * self.direction)
-            by = self.rect.centery
             bullet_group.add(
-                Bullet(bx, by, self.direction, self.char_type, self.rect.centerx)
+                Bullet(
+                    bx,
+                    self.rect.centery,
+                    self.direction,
+                    "enemy",
+                    self.rect.centerx,
+                    damage=ENEMY_DAMAGE,
+                )
             )
             play_sound("shot.wav")
-            if self.char_type == "player" and not self.infinite_ammo:
-                self.ammo -= 1
+            return
 
-    def throw_grenade(self, grenade_group):
-        if self.grenades > 0 and self.rect is not None:
-            gx = self.rect.centerx + int(0.5 * self.rect.width * self.direction)
-            gy = self.rect.top
-            grenade_group.add(Grenade(gx, gy, self.direction))
-            if not self.infinite_ammo:
-                self.grenades -= 1
+        weapon = self.weapon
+        if not self.infinite_ammo and self.ammo < weapon.ammo_cost:
+            return
+        self.shoot_cooldown = weapon.cooldown
+        bx = self.rect.centerx + int(0.6 * self.rect.width * self.direction)
+        image = bullet_image(weapon.look, self.direction)
+        for i in range(weapon.pellets):
+            # pellets fan out evenly from -spread to +spread
+            vy = 0.0
+            if weapon.pellets > 1:
+                vy = weapon.spread * (2 * i / (weapon.pellets - 1) - 1)
+            bullet_group.add(
+                Bullet(
+                    bx,
+                    self.rect.centery,
+                    self.direction,
+                    "player",
+                    self.rect.centerx,
+                    damage=weapon.damage,
+                    speed=weapon.speed,
+                    bullet_range=weapon.range,
+                    vy=vy,
+                    image=image,
+                    explosive=weapon.explosive,
+                )
+            )
+        play_sound("shot.wav")
+        if not self.infinite_ammo:
+            self.ammo -= weapon.ammo_cost
+
+    def throw_grenade(self, grenade_group, obstacle_list=()):
+        if self.grenades <= 0 or self.rect is None or self.grenade_cooldown > 0:
+            return
+        self.grenade_cooldown = GRENADE_COOLDOWN
+        gx = self.rect.centerx + int(0.5 * self.rect.width * self.direction)
+        gy = self.rect.top
+        grenade = Grenade(gx, gy, self.direction)
+        # standing right against a wall: the spawn point would be inside it,
+        # so let go of the grenade from our own middle instead
+        if any(tile.colliderect(grenade.hitbox) for _, tile in obstacle_list):
+            grenade = Grenade(self.rect.centerx, gy, self.direction)
+        grenade_group.add(grenade)
+        if not self.infinite_ammo:
+            self.grenades -= 1
 
     def take_damage(self, amount):
         """returns True if this hit killed us"""
@@ -184,6 +238,22 @@ class Soldier(pygame.sprite.Sprite):
             self.is_alive = False
             return True
         return False
+
+    def fall(self, obstacle_list):
+        """gravity for a dead body, so someone shot mid-jump drops to the
+        floor instead of hanging in the air during the death animation"""
+        if self.rect is None:
+            return
+        self.vel_y = min(self.vel_y + GRAVITY, 10)
+        dy = int(self.vel_y)
+        for _, tile_rect in obstacle_list:
+            if self.vel_y >= 0 and tile_rect.colliderect(
+                self.rect.x, self.rect.y + dy, self.rect.width, self.rect.height
+            ):
+                dy = tile_rect.top - self.rect.bottom
+                self.vel_y = 0
+                break
+        self.rect.y += dy
 
     def ground_ahead(self, obstacle_list):
         """is there floor one step in front of us? stops enemies walking off ledges"""

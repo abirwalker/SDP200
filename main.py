@@ -19,9 +19,9 @@ from src.admin import AdminLogin, AdminMenu
 from src.behavior import update_enemy
 from src.display import apply_display, available_resolutions, open_window
 from src.items import Explosion
+from src.night import EXPLOSION_LIGHT, PLAYER_LIGHT, draw_darkness
 from src.options import OptionsMenu
 from src.settings import (
-    ENEMY_DAMAGE,
     FADE_SPEED,
     FPS,
     GRAVITY,
@@ -30,7 +30,6 @@ from src.settings import (
     KILL_SCORE,
     LEVEL_SCORE,
     PLAYER_AMMO,
-    PLAYER_DAMAGE,
     PLAYER_GRENADES,
     SCREEN_HEIGHT,
     SCREEN_WIDTH,
@@ -46,13 +45,16 @@ from src.ui import (
     Button,
     ScreenFade,
     draw_big_text,
+    draw_banner,
     draw_dim,
     draw_hud,
     draw_sound_button,
     draw_volume_panel,
+    draw_weapon_panel,
     make_text_button_image,
     sound_button_rect,
 )
+from src.weapons import UNLOCK_AMMO_BONUS, WEAPONS, next_unlock, unlocked_count
 from src.world import World, level_exists, load_level_data
 
 SAVE_FILE = Path(__file__).resolve().parent / "save_data.json"
@@ -112,6 +114,12 @@ class Game:
         self.high_score = read_number(save, "high_score", 0)
         set_volume(read_number(save, "volume", 1.0), bool(save.get("muted", False)))
         self.fullscreen = bool(save.get("fullscreen", False))
+        self.night = bool(save.get("night", False))
+        # big message at the top: (title, subtitle, frames left)
+        self.banner = None
+        # guns: index of the one in hand, and how many are unlocked this run
+        self.weapon_index = 0
+        self.unlocked = 1
         # size of the window when not fullscreen (the "resolution" option)
         self.window_size = read_size(save, "window_size", (SCREEN_WIDTH, SCREEN_HEIGHT))
 
@@ -140,6 +148,16 @@ class Game:
         self.options_button = Button(make_text_button_image("OPTIONS"), (cx, 383))
         self.exit_button = Button(load_image("img", "exit_btn.png"), (cx, 478))
         self.restart_button = Button(load_image("img", "restart_btn.png"), (cx, 400), 2)
+        # pause screen buttons, all the same width
+        self.resume_button = Button(
+            make_text_button_image("RESUME", min_width=300), (cx, 225)
+        )
+        self.pause_options_button = Button(
+            make_text_button_image("OPTIONS", min_width=300), (cx, 305)
+        )
+        self.main_menu_button = Button(
+            make_text_button_image("MAIN MENU", min_width=300), (cx, 385)
+        )
         self.options = OptionsMenu(self)
         # screen to go back to when the options close ("menu" or "paused")
         self.options_return = "menu"
@@ -176,6 +194,10 @@ class Game:
         self.admin_run = admin["logged_in"] and (
             admin["god"] or admin["ammo"] or admin["fly"]
         )
+        self.weapon_index = 0
+        # admins get every gun straight away
+        self.unlocked = len(WEAPONS) if self.admin_run else 1
+        self.banner = None
         # admins can start on any level, everyone else starts at 1
         self.start_level(admin["level"] if admin["logged_in"] else 1)
 
@@ -203,6 +225,8 @@ class Game:
             self.player.invincible = self.admin["god"]
             self.player.infinite_ammo = self.admin["ammo"]
             self.player.flying = self.admin["fly"]
+        if self.player is not None:
+            self.player.weapon = WEAPONS[self.weapon_index]
         # last place the player stood, in level coordinates (god mode respawn)
         self.safe_spot = None
 
@@ -241,10 +265,47 @@ class Game:
                 "muted": is_muted(),
                 "fullscreen": self.fullscreen,
                 "window_size": list(self.window_size),
+                "night": self.night,
             }
         )
 
     # ---------- sound + window ----------
+
+    def toggle_night(self):
+        self.night = not self.night
+        self.save_settings()
+        self.show_banner("NIGHT MODE ON" if self.night else "NIGHT MODE OFF", None, 90)
+
+    def show_banner(self, title, subtitle, frames=180):
+        self.banner = (title, subtitle, frames)
+
+    # ---------- weapons ----------
+
+    def select_weapon(self, index):
+        if 0 <= index < self.unlocked and index != self.weapon_index:
+            self.weapon_index = index
+            if self.player is not None:
+                self.player.weapon = WEAPONS[index]
+
+    def cycle_weapon(self, step):
+        self.select_weapon((self.weapon_index + step) % self.unlocked)
+
+    def check_unlocks(self):
+        """a new gun every 1000 points. it isn't switched to automatically,
+        the player picks it with its number key or E / mouse wheel"""
+        count = unlocked_count(self.score)
+        if count <= self.unlocked:
+            return
+        newest = count - 1
+        gained = count - self.unlocked
+        self.unlocked = count
+        if self.player is not None and not self.admin_run:
+            self.player.ammo += UNLOCK_AMMO_BONUS * gained
+        weapon = WEAPONS[newest]
+        self.show_banner(
+            f"NEW WEAPON: {weapon.name}",
+            f"PRESS {newest + 1} OR E TO USE IT  (+{UNLOCK_AMMO_BONUS} AMMO)",
+        )
 
     def toggle_fullscreen(self):
         self.fullscreen = not self.fullscreen
@@ -312,6 +373,8 @@ class Game:
         elif key == pygame.K_m:
             toggle_mute()
             self.show_toast()
+        elif key == pygame.K_n:
+            self.toggle_night()
         elif key in VOLUME_UP_KEYS:
             change_volume(VOLUME_STEP)
             self.show_toast()
@@ -387,14 +450,16 @@ class Game:
                 self.state = self.options_return
 
         elif self.state == "paused":
-            if event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_o:
-                    self.open_options()
-                    return True
-                if event.key in (pygame.K_ESCAPE, pygame.K_p):
-                    self.state = "playing"
-                elif event.key == pygame.K_q:
-                    self.state = "menu"
+            key = event.key if event.type == pygame.KEYDOWN else None
+            if self.pause_options_button.clicked(event) or key == pygame.K_o:
+                self.open_options()
+            elif self.resume_button.clicked(event) or key in (
+                pygame.K_ESCAPE,
+                pygame.K_p,
+            ):
+                self.state = "playing"
+            elif self.main_menu_button.clicked(event) or key == pygame.K_q:
+                self.state = "menu"
 
         elif self.state == "playing":
             self.handle_play_event(event)
@@ -414,9 +479,15 @@ class Game:
                 self.jump = True
             if event.key in (pygame.K_f, pygame.K_x):
                 self.shoot = True
+            if pygame.K_1 <= event.key <= pygame.K_9:
+                self.select_weapon(event.key - pygame.K_1)
+            if event.key == pygame.K_e:
+                self.cycle_weapon(1)
             if event.key in (pygame.K_q, pygame.K_g):
                 if self.player is not None and self.player.is_alive:
-                    self.player.throw_grenade(self.grenade_group)
+                    self.player.throw_grenade(
+                        self.grenade_group, self.world.obstacle_list
+                    )
 
         if event.type == pygame.KEYUP:
             if event.key in (pygame.K_a, pygame.K_LEFT):
@@ -428,6 +499,8 @@ class Game:
             if event.key in (pygame.K_f, pygame.K_x):
                 self.shoot = False
 
+        if event.type == pygame.MOUSEWHEEL and event.y:
+            self.cycle_weapon(-1 if event.y > 0 else 1)
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             self.shoot = True
         if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
@@ -435,19 +508,20 @@ class Game:
 
     # ---------- gameplay ----------
 
-    def explode(self, x, y):
+    def explode(self, x, y, damage=GRENADE_DAMAGE, hurt_player=True):
         self.explosion_group.add(Explosion(x, y, 0.5))
         play_sound("grenade.wav")
         self.shake = SHAKE_FRAMES
         targets = list(self.enemy_group)
-        if self.player is not None:
+        # the player's own rockets don't hurt the player, grenades do
+        if self.player is not None and hurt_player:
             targets.append(self.player)
         for target in targets:
             if not target.is_alive or not target.rect:
                 continue
             dist = pygame.math.Vector2(target.rect.center).distance_to((x, y))
             if dist < GRENADE_RADIUS:
-                target.take_damage(GRENADE_DAMAGE)
+                target.take_damage(damage)
 
     def update_player(self):
         player = self.player
@@ -458,6 +532,7 @@ class Game:
         if not player.is_alive:
             if not player.drowning and not player.void_falling:
                 player.update_action(3)
+                player.fall(self.world.obstacle_list)
             return
 
         if self.shoot:
@@ -548,6 +623,7 @@ class Game:
                 continue
             if not enemy.is_alive and not enemy.drowning:
                 enemy.update_action(3)
+                enemy.fall(self.world.obstacle_list)
 
     def update_bullets(self):
         self.bullet_group.update(self.screen_scroll)
@@ -556,7 +632,7 @@ class Game:
             if not bullet.rect:
                 continue
             if bullet.rect.collidelist(obstacle_rects) != -1:
-                bullet.kill()
+                self.bullet_hit(bullet)
                 continue
 
             if bullet.owner == "enemy":
@@ -567,7 +643,7 @@ class Game:
                     and player.is_alive
                     and player.rect.colliderect(bullet.hitbox)
                 ):
-                    player.take_damage(ENEMY_DAMAGE)
+                    player.take_damage(bullet.damage)
                     bullet.kill()
                 continue
 
@@ -577,9 +653,15 @@ class Game:
                     and enemy.rect
                     and enemy.rect.colliderect(bullet.hitbox)
                 ):
-                    enemy.take_damage(PLAYER_DAMAGE)
-                    bullet.kill()
+                    enemy.take_damage(bullet.damage)
+                    self.bullet_hit(bullet)
                     break
+
+    def bullet_hit(self, bullet):
+        """a bullet stopped against a wall or a soldier. rockets explode."""
+        bullet.kill()
+        if bullet.explosive and bullet.rect:
+            self.explode(*bullet.rect.center, damage=bullet.damage, hurt_player=False)
 
     def update_playing(self):
         self.update_player()
@@ -592,7 +674,11 @@ class Game:
 
         for grenade in self.grenade_group:
             if (
-                grenade.update(self.world.obstacle_list, self.screen_scroll)
+                grenade.update(
+                    self.world.obstacle_list,
+                    self.screen_scroll,
+                    self.world.water_list,
+                )
                 and grenade.rect
             ):
                 self.explode(*grenade.rect.center)
@@ -600,6 +686,8 @@ class Game:
 
         if self.shake > 0:
             self.shake -= 1
+
+        self.check_unlocks()
 
         if self.state != "playing":
             return
@@ -619,13 +707,20 @@ class Game:
 
     def draw_level(self):
         canvas = self.canvas
-        self.world.draw_bg(canvas, self.bg_scroll)
+        self.world.draw_bg(canvas, self.bg_scroll, self.night)
         self.world.draw(canvas)
         self.item_box_group.draw(canvas)
         if self.player is not None:
             self.player.draw(canvas)
         for enemy in self.enemy_group:
             enemy.draw(canvas)
+        if self.night:
+            # shots, grenades and explosions are drawn after the darkness so
+            # they stay bright; explosions light up what's around them
+            lights = [(e.rect.center, EXPLOSION_LIGHT) for e in self.explosion_group]
+            if self.player is not None and self.player.rect is not None:
+                lights.append((self.player.rect.center, PLAYER_LIGHT))
+            draw_darkness(canvas, lights)
         self.bullet_group.draw(canvas)
         self.grenade_group.draw(canvas)
         self.explosion_group.draw(canvas)
@@ -640,6 +735,16 @@ class Game:
         self.screen.fill(BLACK)
         self.screen.blit(canvas, offset)
         draw_hud(self.screen, self.player, self.level, self.score)
+        if self.player is not None:
+            upcoming = next_unlock(self.score) if self.unlocked < len(WEAPONS) else None
+            draw_weapon_panel(
+                self.screen,
+                [(w.short, i < self.unlocked) for i, w in enumerate(WEAPONS)],
+                self.weapon_index,
+                f"NEXT: {upcoming.short} AT {upcoming.unlock_score} PTS"
+                if upcoming
+                else None,
+            )
         if self.admin_run:
             powers = [
                 name
@@ -660,7 +765,7 @@ class Game:
 
     def draw_menu(self):
         self.menu_scroll += 1.5
-        self.menu_world.draw_bg(self.screen, self.menu_scroll)
+        self.menu_world.draw_bg(self.screen, self.menu_scroll, self.night)
         draw_dim(self.screen, 90)
         draw_big_text(self.screen, "SHOOTER", (SCREEN_WIDTH // 2, 150), 7)
         draw_big_text(
@@ -676,13 +781,13 @@ class Game:
         draw_sound_button(self.screen, is_muted(), get_volume())
         draw_big_text(
             self.screen,
-            "A/D MOVE  W JUMP  F SHOOT  Q GRENADE  ESC PAUSE",
+            "A/D OR ARROWS MOVE  W/SPACE JUMP  F/CLICK SHOOT  Q GRENADE  ESC PAUSE",
             (SCREEN_WIDTH // 2, SCREEN_HEIGHT - 52),
             2,
         )
         draw_big_text(
             self.screen,
-            "M MUTE  -/+ VOLUME  F11 FULLSCREEN  F9 MINIMIZE",
+            "M MUTE  -/+ VOLUME  N NIGHT  1-4/E WEAPON  F11 FULLSCREEN  F9 MINIMIZE",
             (SCREEN_WIDTH // 2, SCREEN_HEIGHT - 24),
             2,
             LABEL_COLOR,
@@ -707,6 +812,11 @@ class Game:
         self.draw_scene()
         if self.toast_timer > 0:
             self.toast_timer -= 1
+        if self.banner is not None and self.state in ("playing", "paused"):
+            title, subtitle, frames = self.banner
+            draw_banner(self.screen, title, subtitle, frames)
+            if self.state == "playing":
+                self.banner = (title, subtitle, frames - 1) if frames > 1 else None
         # the pause and options screens already show the volume
         if self.toast_timer > 0 and self.state not in ("paused", "options"):
             draw_volume_panel(
@@ -719,7 +829,7 @@ class Game:
     def draw_scene(self):
         if self.state in ("admin_login", "admin"):
             self.menu_scroll += 1.5
-            self.menu_world.draw_bg(self.screen, self.menu_scroll)
+            self.menu_world.draw_bg(self.screen, self.menu_scroll, self.night)
             if self.state == "admin_login":
                 self.admin_login.draw(self.screen)
             else:
@@ -732,7 +842,7 @@ class Game:
                 self.draw_level()
             else:
                 self.menu_scroll += 1.5
-                self.menu_world.draw_bg(self.screen, self.menu_scroll)
+                self.menu_world.draw_bg(self.screen, self.menu_scroll, self.night)
             self.options.draw(self.screen)
             return
 
@@ -747,7 +857,7 @@ class Game:
 
         if self.state == "victory":
             self.menu_scroll += 1.5
-            self.menu_world.draw_bg(self.screen, self.menu_scroll)
+            self.menu_world.draw_bg(self.screen, self.menu_scroll, self.night)
             draw_dim(self.screen, 140)
             self.draw_results("MISSION COMPLETE", (150, 230, 110))
             return
@@ -755,25 +865,26 @@ class Game:
         self.draw_level()
 
         if self.state == "paused":
+            cx = SCREEN_WIDTH // 2
             draw_dim(self.screen)
-            draw_big_text(self.screen, "PAUSED", (SCREEN_WIDTH // 2, 260), 6)
-            draw_big_text(
-                self.screen,
-                "ESC RESUME   O OPTIONS   Q MAIN MENU",
-                (SCREEN_WIDTH // 2, 340),
-                2,
-            )
+            draw_big_text(self.screen, "PAUSED", (cx, 125), 6)
+            self.resume_button.draw(self.screen)
+            self.pause_options_button.draw(self.screen)
+            self.main_menu_button.draw(self.screen)
             draw_volume_panel(
                 self.screen,
-                (SCREEN_WIDTH // 2, 420),
+                (cx, 475),
                 is_muted(),
                 get_volume(),
                 "M MUTE  -/+ VOLUME",
             )
             draw_big_text(
+                self.screen, "ESC RESUME   O OPTIONS   Q MAIN MENU", (cx, 560), 2
+            )
+            draw_big_text(
                 self.screen,
                 "F11 FULLSCREEN   F9 MINIMIZE",
-                (SCREEN_WIDTH // 2, 490),
+                (cx, 592),
                 2,
                 LABEL_COLOR,
             )

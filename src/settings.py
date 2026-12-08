@@ -29,6 +29,8 @@ ENEMY_VISION = 150
 BULLET_SPEED = 10
 BULLET_RANGE = 350
 SHOOT_COOLDOWN = 20
+# frames between grenade throws, so tapping Q can't dump a pile of them
+GRENADE_COOLDOWN = 30
 
 AMMO_BOX_AMOUNT = 15
 GRENADE_BOX_AMOUNT = 3
@@ -57,3 +59,9 @@ MUSIC_VOLUME = 0.3
 SFX_VOLUME = 0.4
 
 FADE_SPEED = 12
+
+# night mode: how dark the level gets (0-255), the light circle around the
+# player, and the color the sky / forest layers are multiplied by
+NIGHT_DARKNESS = 135
+NIGHT_LIGHT_RADIUS = 210
+NIGHT_TINT = (70, 85, 140)

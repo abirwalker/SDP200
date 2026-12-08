@@ -186,13 +186,13 @@ class ScreenFade:
         return self.counter >= h
 
 
-def make_text_button_image(text, scale=3):
+def make_text_button_image(text, scale=3, min_width=0):
     """button in the same white-frame style as start_btn.png, for labels
-    that have no image asset"""
+    that have no image asset. min_width lines up a column of buttons"""
     font = hud_font()
     label = pygame.transform.scale_by(font.render(text, False, (255, 255, 255)), scale)
     pad_x, pad_y, border = 24, 12, 5
-    w = label.get_width() + pad_x * 2
+    w = max(label.get_width() + pad_x * 2, min_width)
     h = label.get_height() + pad_y * 2
     surf = pygame.Surface((w, h))
     surf.fill((255, 255, 255))
@@ -272,3 +272,45 @@ def draw_sound_button(surface, muted, volume):
     if rect.collidepoint(pygame.mouse.get_pos()):
         big.fill((40, 40, 40), special_flags=pygame.BLEND_RGB_ADD)
     surface.blit(big, rect)
+
+
+# ---------- weapons ----------
+
+WEAPON_PANEL_Y = 12 + HUD_H * HUD_SCALE + 6
+LOCKED_COLOR = (96, 100, 96)
+
+
+def draw_weapon_panel(surface, slots, current, next_text):
+    """slots: list of (short name, unlocked). current: index of the gun in
+    hand. next_text: what the next unlock is, or None when all are unlocked"""
+    font = hud_font()
+    labels = [f"{i + 1} {name}" for i, (name, _) in enumerate(slots)]
+    cell_w = max(font.size(label)[0] for label in labels) + 8
+    w = cell_w * len(slots) + 6
+    h = 30
+    panel = pygame.Surface((w, h), pygame.SRCALPHA)
+    draw_panel(panel, w, h)
+    for i, (label, (_, unlocked)) in enumerate(zip(labels, slots)):
+        x = 3 + i * cell_w
+        if i == current:
+            pygame.draw.rect(panel, OUTLINE, (x, 3, cell_w - 2, 12))
+            pygame.draw.rect(panel, LABEL_COLOR, (x, 3, cell_w - 2, 12), 1)
+        color = (
+            LABEL_COLOR if i == current else TEXT_COLOR if unlocked else LOCKED_COLOR
+        )
+        draw_text(panel, label, x + 4, 9, color)
+    footer = next_text or "ALL WEAPONS UNLOCKED"
+    draw_text(panel, footer, 6, 22, LABEL_COLOR if next_text else TEXT_COLOR)
+    surface.blit(pygame.transform.scale_by(panel, HUD_SCALE), (12, WEAPON_PANEL_Y))
+
+
+def draw_banner(surface, title, subtitle, frames_left):
+    """big message across the top of the screen (new weapon, night mode).
+    fades out over its last 30 frames"""
+    banner = pygame.Surface((SCREEN_WIDTH, 120), pygame.SRCALPHA)
+    pygame.draw.rect(banner, (0, 0, 0, 150), (0, 18, SCREEN_WIDTH, 84))
+    draw_big_text(banner, title, (SCREEN_WIDTH // 2, 48), 3, LABEL_COLOR)
+    if subtitle:
+        draw_big_text(banner, subtitle, (SCREEN_WIDTH // 2, 82), 2)
+    banner.set_alpha(min(255, frames_left * 255 // 30))
+    surface.blit(banner, (0, 150))

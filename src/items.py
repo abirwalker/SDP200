@@ -20,13 +20,33 @@ from src.settings import (
 
 
 class Bullet(pygame.sprite.Sprite):
-    def __init__(self, x, y, direction, owner, muzzle_x=None):
+    def __init__(
+        self,
+        x,
+        y,
+        direction,
+        owner,
+        muzzle_x=None,
+        damage=0,
+        speed=BULLET_SPEED,
+        bullet_range=BULLET_RANGE,
+        vy=0.0,
+        image=None,
+        explosive=False,
+    ):
         pygame.sprite.Sprite.__init__(self)
-        self.speed = BULLET_SPEED
+        self.speed = speed
+        self.range = bullet_range
         self.start_x = x
         # "player" or "enemy", so enemies stop shooting each other
         self.owner = owner
-        self.image = load_image("img", "icons", "bullet.png")
+        self.damage = damage
+        # rockets blow up where they hit instead of just doing damage
+        self.explosive = explosive
+        # up/down drift, used for the shotgun spread
+        self.vy = vy
+        self.y = float(y)
+        self.image = image or load_image("img", "icons", "bullet.png")
         self.rect = self.image.get_rect()
         self.rect.center = (x, y)
         self.direction = direction
@@ -40,7 +60,9 @@ class Bullet(pygame.sprite.Sprite):
         if not self.rect:
             return
         self.trail_x += screen_scroll
-        self.rect.x += self.direction * self.speed + screen_scroll
+        self.rect.x += int(self.direction * self.speed) + screen_scroll
+        self.y += self.vy
+        self.rect.centery = int(self.y)
         self.start_x += screen_scroll
         # everything the bullet passed through this frame, so it can't skip
         # over a target either
@@ -51,7 +73,7 @@ class Bullet(pygame.sprite.Sprite):
         if (
             self.rect.right < 0
             or self.rect.left > SCREEN_WIDTH
-            or abs(self.rect.centerx - self.start_x) > BULLET_RANGE
+            or abs(self.rect.centerx - self.start_x) > self.range
         ):
             self.kill()
 
@@ -101,7 +123,7 @@ class Grenade(pygame.sprite.Sprite):
         self.rect = self.image.get_rect(center=self.hitbox.center)
         self.direction = direction
 
-    def update(self, obstacle_list, screen_scroll=0):
+    def update(self, obstacle_list, screen_scroll=0, water_list=()):
         """returns True on the frame the fuse runs out"""
         self.vel_y += GRAVITY
         dx = self.direction * self.speed
@@ -139,6 +161,12 @@ class Grenade(pygame.sprite.Sprite):
         self.rect = self.image.get_rect(center=box.center)
 
         if box.top > SCREEN_HEIGHT:
+            self.kill()
+            return False
+
+        # a grenade that lands in water fizzles out instead of sinking
+        # forever and blowing up somewhere under the level
+        if any(tile.colliderect(box) for _, tile in water_list):
             self.kill()
             return False
 

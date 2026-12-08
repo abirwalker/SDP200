@@ -6,6 +6,7 @@ import pygame
 from src.assets import asset_path, load_image
 from src.entities import Soldier
 from src.items import ItemBox
+from src.night import NIGHT_FILL, draw_sky_extras, tinted
 from src.settings import (
     BG_COLOR,
     COLS,
@@ -105,8 +106,8 @@ class World:
 
         return player, enemy_group, item_box_group
 
-    def draw_bg(self, screen, bg_scroll):
-        screen.fill(BG_COLOR)
+    def draw_bg(self, screen, bg_scroll, night=False):
+        screen.fill(NIGHT_FILL if night else BG_COLOR)
         layers = [
             (self.sky_img, 0.5, 0),
             (
@@ -119,12 +120,17 @@ class World:
         ]
         # tile each layer with modulo so it never runs out, even on the menu
         # where the background scrolls forever
-        for img, speed, y in layers:
+        for index, (img, speed, y) in enumerate(layers):
+            if night:
+                img = tinted(img)
             width = img.get_width()
             x = -((bg_scroll * speed) % width)
             while x < SCREEN_WIDTH:
                 screen.blit(img, (x, y))
                 x += width
+            if night and index == 0:
+                # stars and moon sit on the sky, behind the mountains
+                draw_sky_extras(screen, bg_scroll)
 
     def all_tiles(self):
         return (

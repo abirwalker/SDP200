@@ -20,7 +20,7 @@ from src.settings import (
 
 
 class Bullet(pygame.sprite.Sprite):
-    def __init__(self, x, y, direction, owner):
+    def __init__(self, x, y, direction, owner, muzzle_x=None):
         pygame.sprite.Sprite.__init__(self)
         self.speed = BULLET_SPEED
         self.start_x = x
@@ -30,12 +30,24 @@ class Bullet(pygame.sprite.Sprite):
         self.rect = self.image.get_rect()
         self.rect.center = (x, y)
         self.direction = direction
+        # the bullet spawns a bit in front of the gun, so a soldier standing
+        # right on top of the shooter is behind the spawn point. the first
+        # hit check sweeps back to the shooter's center so point-blank shots land.
+        self.trail_x = x if muzzle_x is None else muzzle_x
+        self.hitbox = self.rect.copy()
 
     def update(self, screen_scroll=0):
         if not self.rect:
             return
+        self.trail_x += screen_scroll
         self.rect.x += self.direction * self.speed + screen_scroll
         self.start_x += screen_scroll
+        # everything the bullet passed through this frame, so it can't skip
+        # over a target either
+        left = min(self.trail_x, self.rect.left)
+        right = max(self.trail_x, self.rect.right)
+        self.hitbox = pygame.Rect(left, self.rect.top, right - left, self.rect.height)
+        self.trail_x = self.rect.centerx
         if (
             self.rect.right < 0
             or self.rect.left > SCREEN_WIDTH

@@ -1,4 +1,7 @@
-SCREEN_WIDTH = 800
+# 16:9 view. the height (and so the tile size and jump physics) is the same as
+# the old 800x640 4:3-ish view, the player just sees more of the level sideways.
+# 1138x640 scales to 1280x720, 1920x1080, 2560x1440 ... with no black bars.
+SCREEN_WIDTH = 1138
 SCREEN_HEIGHT = 640
 FPS = 60
 
@@ -6,7 +9,7 @@ ROWS = 16
 COLS = 150
 TILE_SIZE = SCREEN_HEIGHT // ROWS
 TILE_TYPES = 21
-SCROLL_THRESH = 200
+SCROLL_THRESH = 300
 SCALE = 1.3
 
 BG_COLOR = (144, 201, 120)
@@ -40,7 +43,7 @@ GRENADE_BOUNCE = 0.5
 GRENADE_MIN_BOUNCE = 3
 GRENADE_FRICTION = 0.8
 
-# highest level number the game and editor will look for
+# highest level number the game will look for
 MAX_LEVELS = 9
 
 PLAYER_HURT_FRAMES = 12

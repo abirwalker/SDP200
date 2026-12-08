@@ -26,21 +26,9 @@ def level_path(level):
 
 
 def level_exists(level):
-    # any levelN_data.csv on disk is part of the campaign, so levels made in the
-    # editor are picked up without touching the code
+    # any levelN_data.csv on disk is part of the campaign, so adding a level
+    # is just adding its csv file
     return 1 <= level <= MAX_LEVELS and os.path.exists(level_path(level))
-
-
-def blank_level_data():
-    data = [[-1] * COLS for _ in range(ROWS)]
-    data[ROWS - 1] = [0] * COLS
-    data[ROWS - 2][2] = 15
-    return data
-
-
-def save_level_data(level, data):
-    with open(level_path(level), "w", newline="") as csvfile:
-        csv.writer(csvfile, lineterminator="\n").writerows(data)
 
 
 def load_level_data(level):

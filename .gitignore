@@ -6,3 +6,6 @@ __pycache__/
 .zed/
 CSE 200*.docx
 save_data.json
+PROJECT_EXPLAINED.md
+# admin password hash, stays on this machine
+admin.json

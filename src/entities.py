@@ -46,6 +46,10 @@ class Soldier(pygame.sprite.Sprite):
         self.blocked = False
         # so a kill is only scored once
         self.counted = False
+        # admin mode switches (player only)
+        self.invincible = False
+        self.infinite_ammo = False
+        self.flying = False
 
         self.animation_list = []
         self.frame_index = 0
@@ -151,9 +155,11 @@ class Soldier(pygame.sprite.Sprite):
             self.shoot_cooldown = SHOOT_COOLDOWN
             bx = self.rect.centerx + int(0.6 * self.rect.width * self.direction)
             by = self.rect.centery
-            bullet_group.add(Bullet(bx, by, self.direction, self.char_type))
+            bullet_group.add(
+                Bullet(bx, by, self.direction, self.char_type, self.rect.centerx)
+            )
             play_sound("shot.wav")
-            if self.char_type == "player":
+            if self.char_type == "player" and not self.infinite_ammo:
                 self.ammo -= 1
 
     def throw_grenade(self, grenade_group):
@@ -161,11 +167,16 @@ class Soldier(pygame.sprite.Sprite):
             gx = self.rect.centerx + int(0.5 * self.rect.width * self.direction)
             gy = self.rect.top
             grenade_group.add(Grenade(gx, gy, self.direction))
-            self.grenades -= 1
+            if not self.infinite_ammo:
+                self.grenades -= 1
 
     def take_damage(self, amount):
         """returns True if this hit killed us"""
         if not self.is_alive:
+            return False
+        if self.invincible:
+            # still flash so hits are visible, but no damage
+            self.hurt_timer = PLAYER_HURT_FRAMES
             return False
         self.health = max(0, self.health - amount)
         self.hurt_timer = PLAYER_HURT_FRAMES

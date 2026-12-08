@@ -38,8 +38,10 @@ def draw_text(surface, text, x, center_y, color):
     surface.blit(label, rect)
 
 
-def draw_big_text(surface, text, center, scale, color=TEXT_COLOR):
-    """same pixel font as the hud, just blown up, so menus match the game"""
+def draw_big_text(surface, text, center, scale, color=TEXT_COLOR, anchor="center"):
+    """same pixel font as the hud, just blown up, so menus match the game.
+    anchor picks which point of the text sits on `center` (center, midleft,
+    midright). returns the rect it was drawn in."""
     font = hud_font()
     label = font.render(text, False, color)
     shadow = font.render(text, False, OUTLINE)
@@ -49,7 +51,9 @@ def draw_big_text(surface, text, center, scale, color=TEXT_COLOR):
     small.blit(shadow, (1, 1))
     small.blit(label, (0, 0))
     big = pygame.transform.scale_by(small, scale)
-    surface.blit(big, big.get_rect(center=center))
+    rect = big.get_rect(**{anchor: center})
+    surface.blit(big, rect)
+    return rect
 
 
 def draw_panel(surface, w, h):
@@ -195,3 +199,76 @@ def make_text_button_image(text, scale=3):
     pygame.draw.rect(surf, BLACK, (border, border, w - border * 2, h - border * 2))
     surf.blit(label, label.get_rect(center=(w // 2, h // 2)))
     return surf
+
+
+# ---------- sound + display overlay ----------
+
+VOLUME_SEGMENTS = 10
+TOAST_FRAMES = 90
+
+
+def draw_speaker(surface, x, y, muted, volume):
+    """tiny pixel speaker drawn in small pixels (12x9), x/y is the top left"""
+    pygame.draw.rect(surface, TEXT_COLOR, (x, y + 3, 3, 4))
+    pygame.draw.polygon(
+        surface,
+        TEXT_COLOR,
+        [(x + 3, y + 3), (x + 6, y), (x + 6, y + 9), (x + 3, y + 6)],
+    )
+    if muted:
+        red = (216, 60, 50)
+        pygame.draw.line(surface, red, (x + 8, y + 2), (x + 12, y + 6))
+        pygame.draw.line(surface, red, (x + 12, y + 2), (x + 8, y + 6))
+        return
+    if volume > 0:
+        pygame.draw.line(surface, TEXT_COLOR, (x + 8, y + 3), (x + 8, y + 5))
+    if volume > 0.5:
+        pygame.draw.line(surface, TEXT_COLOR, (x + 10, y + 1), (x + 10, y + 7))
+
+
+def draw_volume_panel(surface, center, muted, volume, extra=None):
+    """speaker + segment bar + percentage in a hud style panel"""
+    w, h = 112, 18
+    if extra is not None:
+        w = max(w, hud_font().size(extra)[0] + 12)
+        h = 30
+    panel = pygame.Surface((w, h), pygame.SRCALPHA)
+    draw_panel(panel, w, h)
+    draw_speaker(panel, 6, 4, muted, volume)
+
+    seg_w, seg_h, bar_x, bar_y = 4, 6, 22, 6
+    filled = 0 if muted else round(volume * VOLUME_SEGMENTS)
+    pygame.draw.rect(
+        panel,
+        OUTLINE,
+        (bar_x - 1, bar_y - 1, VOLUME_SEGMENTS * (seg_w + 1) + 1, seg_h + 2),
+    )
+    for i in range(VOLUME_SEGMENTS):
+        sx = bar_x + i * (seg_w + 1)
+        color = LABEL_COLOR if i < filled else EMPTY_SEG
+        pygame.draw.rect(panel, color, (sx, bar_y, seg_w, seg_h))
+
+    label = "MUTE" if muted else f"{round(volume * 100)}%"
+    draw_text(panel, label, bar_x + VOLUME_SEGMENTS * (seg_w + 1) + 4, 9, TEXT_COLOR)
+    if extra is not None:
+        draw_text(panel, extra, 6, 22, LABEL_COLOR)
+
+    big = pygame.transform.scale_by(panel, HUD_SCALE)
+    surface.blit(big, big.get_rect(center=center))
+
+
+def sound_button_rect():
+    """clickable speaker in the bottom right corner of the menu / pause screen"""
+    size = 44
+    return pygame.Rect(SCREEN_WIDTH - size - 12, SCREEN_HEIGHT - size - 50, size, size)
+
+
+def draw_sound_button(surface, muted, volume):
+    rect = sound_button_rect()
+    small = pygame.Surface((rect.w // HUD_SCALE, rect.h // HUD_SCALE), pygame.SRCALPHA)
+    draw_panel(small, small.get_width(), small.get_height())
+    draw_speaker(small, 5, 6, muted, volume)
+    big = pygame.transform.scale_by(small, HUD_SCALE)
+    if rect.collidepoint(pygame.mouse.get_pos()):
+        big.fill((40, 40, 40), special_flags=pygame.BLEND_RGB_ADD)
+    surface.blit(big, rect)

@@ -49,21 +49,64 @@ def audio_ready():
         return False
 
 
+# ---------- volume ----------
+# one master volume (0.0 - 1.0) scales both music and sound effects.
+# MUSIC_VOLUME / SFX_VOLUME stay as the mix between the two.
+VOLUME_STEP = 0.1
+_audio = {"volume": 1.0, "muted": False}
+
+
+def get_volume():
+    return _audio["volume"]
+
+
+def is_muted():
+    return _audio["muted"]
+
+
+def effective_volume():
+    return 0.0 if _audio["muted"] else _audio["volume"]
+
+
+def _apply_music_volume():
+    if pygame.mixer.get_init():
+        pygame.mixer.music.set_volume(MUSIC_VOLUME * effective_volume())
+
+
+def set_volume(volume, muted=None):
+    _audio["volume"] = round(max(0.0, min(1.0, volume)), 2)
+    if muted is not None:
+        _audio["muted"] = bool(muted)
+    _apply_music_volume()
+
+
+def change_volume(step):
+    # turning the volume up while muted unmutes, like a tv remote
+    set_volume(_audio["volume"] + step, muted=False)
+
+
+def toggle_mute():
+    _audio["muted"] = not _audio["muted"]
+    _apply_music_volume()
+
+
 @cache
 def load_sound(name):
     if not audio_ready():
         return None
     try:
-        sound = pygame.mixer.Sound(asset_path("audio", name))
+        return pygame.mixer.Sound(asset_path("audio", name))
     except (pygame.error, FileNotFoundError):
         return None
-    sound.set_volume(SFX_VOLUME)
-    return sound
 
 
 def play_sound(name):
+    volume = effective_volume()
+    if volume <= 0:
+        return
     sound = load_sound(name)
     if sound is not None:
+        sound.set_volume(SFX_VOLUME * volume)
         sound.play()
 
 
@@ -72,7 +115,7 @@ def play_music(name):
         return
     try:
         pygame.mixer.music.load(asset_path("audio", name))
-        pygame.mixer.music.set_volume(MUSIC_VOLUME)
+        _apply_music_volume()
         pygame.mixer.music.play(-1, 0.0, 3000)
     except pygame.error:
         pass

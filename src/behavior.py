@@ -3,7 +3,7 @@ import random
 from src.settings import ENEMY_VISION
 
 
-def player_in_sight(enemy, player):
+def player_in_sight(enemy, player, obstacle_list=()):
     if player is None or not player.is_alive or not player.rect:
         return False
     # i can do stealth kill from behind
@@ -11,14 +11,19 @@ def player_in_sight(enemy, player):
         enemy.rect.centerx + (ENEMY_VISION // 2) * enemy.direction,
         enemy.rect.centery,
     )
-    return enemy.vision.colliderect(player.rect)
+    if not enemy.vision.colliderect(player.rect):
+        return False
+    # no x-ray vision: a wall or crate between us blocks the view
+    eye = enemy.rect.center
+    target = player.rect.center
+    return not any(tile_rect.clipline(eye, target) for _, tile_rect in obstacle_list)
 
 
 def update_enemy(enemy, player, bullet_group, obstacle_list):
     if not enemy.is_alive or not enemy.rect:
         return
 
-    if player_in_sight(enemy, player):
+    if player_in_sight(enemy, player, obstacle_list):
         enemy.update_action(0)
         enemy.move(False, False, False, obstacle_list)
         enemy.shoot(bullet_group)

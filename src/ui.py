@@ -18,6 +18,8 @@ PANEL = (34, 44, 48)
 PANEL_LIGHT = (70, 86, 90)
 PANEL_DARK = (20, 26, 28)
 PANEL_HOVER = (48, 62, 68)
+PIXEL_BORDER = (235, 232, 220)
+PIXEL_BG = (14, 18, 22)
 TEXT_COLOR = (255, 236, 190)
 LABEL_COLOR = (232, 150, 60)
 GREEN_COLOR = (130, 224, 110)
@@ -55,6 +57,16 @@ def draw_big_text(surface, text, center, scale, color=TEXT_COLOR, anchor="center
     rect = big.get_rect(**{anchor: center})
     surface.blit(big, rect)
     return rect
+
+
+def draw_title(surface, cx, y):
+    """chunky retro pixel title for Iron Vanguard"""
+    draw_big_text(surface, "IRON VANGUARD", (cx + 4, y + 4), 6, OUTLINE)
+    draw_big_text(surface, "IRON VANGUARD", (cx, y), 6, TEXT_COLOR)
+    # crisp pixel accent bar under title
+    bar_w = 340
+    pygame.draw.rect(surface, OUTLINE, (cx - bar_w // 2 - 2, y + 40, bar_w + 4, 8))
+    pygame.draw.rect(surface, LABEL_COLOR, (cx - bar_w // 2, y + 42, bar_w, 4))
 
 
 def draw_panel(surface, w, h, fill=PANEL, light=PANEL_LIGHT, dark=PANEL_DARK):
@@ -165,8 +177,8 @@ class Button:
             self.hover_image = hover_image
         self.rect = image.get_rect(center=center)
 
-    def draw(self, surface):
-        hovered = self.rect.collidepoint(pygame.mouse.get_pos())
+    def draw(self, surface, selected=False):
+        hovered = selected or self.rect.collidepoint(pygame.mouse.get_pos())
         surface.blit(self.hover_image if hovered else self.image, self.rect)
 
     def clicked(self, event):
@@ -177,27 +189,38 @@ class Button:
         )
 
 
-def _render_pixel_button(text, width, height, fill, light, dark, text_color):
-    small_w = width // HUD_SCALE
-    small_h = height // HUD_SCALE
-    surf = pygame.Surface((small_w, small_h), pygame.SRCALPHA)
-    draw_panel(surf, small_w, small_h, fill=fill, light=light, dark=dark)
+def _render_arcade_button(text, width, height, border_color, bg_color, text_color):
+    """chunky 3x retro arcade pixel button with thick crisp border"""
+    scale = 3
+    sw = max(24, width // scale)
+    sh = max(14, height // scale)
+    surf = pygame.Surface((sw, sh), pygame.SRCALPHA)
+
+    # outer black outline + thick crisp retro pixel frame + dark core
+    pygame.draw.rect(surf, OUTLINE, (1, 0, sw - 2, sh))
+    pygame.draw.rect(surf, OUTLINE, (0, 1, sw, sh - 2))
+    pygame.draw.rect(surf, border_color, (1, 1, sw - 2, sh - 2))
+    pygame.draw.rect(surf, bg_color, (3, 3, sw - 6, sh - 6))
+    # crisp inner top highlight line
+    pygame.draw.line(surf, PANEL_LIGHT, (3, 3), (sw - 4, 3))
+
     font = hud_font()
     label = font.render(text, False, text_color)
     shadow = font.render(text, False, OUTLINE)
-    rect = label.get_rect(center=(small_w // 2, small_h // 2 + 1))
+    rect = label.get_rect(center=(sw // 2, sh // 2))
     surf.blit(shadow, (rect.x + 1, rect.y + 1))
     surf.blit(label, rect)
-    return pygame.transform.scale_by(surf, HUD_SCALE)
+    return pygame.transform.scale_by(surf, scale)
 
 
-def make_menu_button(text, center, width=240, height=48, accent=False):
-    normal_text = LABEL_COLOR if accent else TEXT_COLOR
-    normal = _render_pixel_button(
-        text, width, height, PANEL, PANEL_LIGHT, PANEL_DARK, normal_text
+def make_menu_button(text, center, width=282, height=57, accent=False):
+    normal_border = LABEL_COLOR if accent else PIXEL_BORDER
+    normal_text = LABEL_COLOR if accent else (255, 255, 255)
+    normal = _render_arcade_button(
+        text, width, height, normal_border, PIXEL_BG, normal_text
     )
-    hover = _render_pixel_button(
-        text, width, height, PANEL_HOVER, LABEL_COLOR, PANEL_DARK, LABEL_COLOR
+    hover = _render_arcade_button(
+        f"> {text} <", width, height, LABEL_COLOR, PANEL, LABEL_COLOR
     )
     return Button(normal, center, hover_image=hover)
 
@@ -363,7 +386,7 @@ CONTROL_BINDINGS = (
 
 class ControlsOverlay:
     def __init__(self):
-        self.back_button = make_menu_button("BACK", (SCREEN_WIDTH // 2, 540), width=200)
+        self.back_button = make_menu_button("BACK", (SCREEN_WIDTH // 2, 540), width=222)
 
     def handle_event(self, event):
         if self.back_button.clicked(event):
@@ -380,7 +403,7 @@ class ControlsOverlay:
     def draw(self, screen):
         draw_dim(screen, 180)
         cx = SCREEN_WIDTH // 2
-        box = pygame.Rect(0, 0, 620, 490)
+        box = pygame.Rect(0, 0, 620, 496)
         box.center = (cx, 326)
         draw_panel_box(screen, box)
         draw_big_text(screen, "CONTROLS", (cx, 120), 4, LABEL_COLOR)
@@ -403,7 +426,7 @@ class LevelSelectMenu:
         self.total_levels = total_levels
         self.max_unlocked = max_unlocked
         self.selected = min(max_unlocked, total_levels) - 1
-        self.back_button = make_menu_button("BACK", (SCREEN_WIDTH // 2, 558), width=200)
+        self.back_button = make_menu_button("BACK", (SCREEN_WIDTH // 2, 558), width=222)
 
     def row_rect(self, index):
         cx = SCREEN_WIDTH // 2
@@ -440,7 +463,7 @@ class LevelSelectMenu:
     def draw(self, screen):
         draw_dim(screen, 180)
         cx = SCREEN_WIDTH // 2
-        box = pygame.Rect(0, 0, 560, 520)
+        box = pygame.Rect(0, 0, 560, 526)
         box.center = (cx, 336)
         draw_panel_box(screen, box)
         draw_big_text(screen, "SELECT LEVEL", (cx, 120), 4, LABEL_COLOR)

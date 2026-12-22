@@ -21,6 +21,7 @@ from src.items import Explosion, FloatingText
 from src.night import EXPLOSION_LIGHT, PLAYER_LIGHT, draw_darkness
 from src.options import OptionsMenu
 from src.settings import (
+    COLS,
     FADE_SPEED,
     FPS,
     GRAVITY,
@@ -35,6 +36,7 @@ from src.settings import (
     SCREEN_WIDTH,
     SHAKE_FRAMES,
     SHAKE_STRENGTH,
+    TILE_SIZE,
 )
 from src.ui import (
     BLACK,
@@ -52,6 +54,7 @@ from src.ui import (
     draw_hud,
     draw_panel_box,
     draw_sound_button,
+    draw_title,
     draw_volume_panel,
     draw_weapon_panel,
     hud_font,
@@ -120,7 +123,7 @@ class Game:
         self.window_size = read_size(save, "window_size", (SCREEN_WIDTH, SCREEN_HEIGHT))
 
         self.screen = open_window(self.fullscreen)
-        pygame.display.set_caption("Shooter")
+        pygame.display.set_caption("Iron Vanguard")
         self.window_size = self.snap_to_preset(self.window_size)
         if not self.fullscreen:
             self.screen = apply_display(False, self.window_size) or self.screen
@@ -138,20 +141,37 @@ class Game:
         self.max_unlocked_level = min(self.max_unlocked_level, self.total_levels)
 
         cx = SCREEN_WIDTH // 2
-        self.start_button = make_menu_button("PLAY", (cx, 268), accent=True)
-        self.levels_button = make_menu_button("LEVELS", (cx, 330))
-        self.options_button = make_menu_button("OPTIONS", (cx, 392))
+        self.start_button = make_menu_button("PLAY", (cx, 256), accent=True)
+        self.levels_button = make_menu_button("LEVELS", (cx, 322))
+        self.options_button = make_menu_button("OPTIONS", (cx, 388))
         self.controls_button = make_menu_button("CONTROLS", (cx, 454))
-        self.exit_button = make_menu_button("EXIT", (cx, 516))
+        self.exit_button = make_menu_button("EXIT", (cx, 520))
+        self.menu_buttons = [
+            self.start_button,
+            self.levels_button,
+            self.options_button,
+            self.controls_button,
+            self.exit_button,
+        ]
+        self.menu_index = 0
 
-        self.resume_button = make_menu_button("RESUME", (cx, 232), width=260, accent=True)
-        self.restart_level_button = make_menu_button("RESTART", (cx, 292), width=260)
-        self.pause_options_button = make_menu_button("OPTIONS", (cx, 352), width=260)
-        self.pause_controls_button = make_menu_button("CONTROLS", (cx, 412), width=260)
-        self.main_menu_button = make_menu_button("MAIN MENU", (cx, 472), width=260)
+        self.resume_button = make_menu_button("RESUME", (cx, 224), width=276, accent=True)
+        self.restart_level_button = make_menu_button("RESTART", (cx, 288), width=276)
+        self.pause_options_button = make_menu_button("OPTIONS", (cx, 352), width=276)
+        self.pause_controls_button = make_menu_button("CONTROLS", (cx, 416), width=276)
+        self.main_menu_button = make_menu_button("MAIN MENU", (cx, 480), width=276)
+        self.pause_buttons = [
+            self.resume_button,
+            self.restart_level_button,
+            self.pause_options_button,
+            self.pause_controls_button,
+            self.main_menu_button,
+        ]
+        self.pause_index = 0
 
-        self.restart_button = make_menu_button("PLAY AGAIN", (cx, 404), width=240, accent=True)
-        self.results_menu_button = make_menu_button("MAIN MENU", (cx, 466), width=240)
+        self.checkpoint_button = make_menu_button("CHECKPOINT", (cx, 384), width=276, accent=True)
+        self.restart_button = make_menu_button("PLAY AGAIN", (cx, 448), width=276)
+        self.results_menu_button = make_menu_button("MAIN MENU", (cx, 512), width=276)
 
         self.options = OptionsMenu(self)
         self.controls = ControlsOverlay()
@@ -176,6 +196,8 @@ class Game:
         self.world = None
         self.player = None
         self.level_start_carry = None
+        self.checkpoint_reached = False
+        self.checkpoint_carry = None
         self.popup_group = pygame.sprite.Group()
 
         play_music("music2.mp3")
@@ -204,16 +226,21 @@ class Game:
             count += 1
         return count
 
-    def start_level(self, level, carry=None):
+    def start_level(self, level, carry=None, use_checkpoint=False):
         self.level = level
         self.level_start_carry = carry
+        if not use_checkpoint:
+            self.checkpoint_reached = False
+            self.checkpoint_carry = None
+
         self.world = World()
         data = load_level_data(level)
         self.player, self.enemy_group, self.item_box_group = self.world.process_data(
             data
         )
-        if carry is not None and self.player is not None:
-            ammo, grenades = carry
+        loadout = self.checkpoint_carry if (use_checkpoint and self.checkpoint_carry) else carry
+        if loadout is not None and self.player is not None:
+            ammo, grenades = loadout
             self.player.ammo = max(ammo, PLAYER_AMMO)
             self.player.grenades = max(grenades, PLAYER_GRENADES)
         if self.player is not None and self.admin_run:
@@ -222,7 +249,33 @@ class Game:
             self.player.flying = self.admin["fly"]
         if self.player is not None:
             self.player.weapon = WEAPONS[self.weapon_index]
-            self.safe_spot = (self.player.rect.x, self.player.rect.bottom)
+
+        self.bg_scroll = 0
+        self.screen_scroll = 0
+
+        # respawn cleanly at the mid-level checkpoint with camera centered on it
+        if use_checkpoint and self.world.checkpoint is not None and self.player is not None:
+            cp = self.world.checkpoint
+            cp.activate()
+            max_scroll = COLS * TILE_SIZE - SCREEN_WIDTH
+            target_scroll = max(0, min(cp.world_x - SCREEN_WIDTH // 3, max_scroll))
+            if target_scroll > 0:
+                self.bg_scroll = target_scroll
+                self.world.scroll(-target_scroll)
+                for enemy in self.enemy_group:
+                    if enemy.rect:
+                        enemy.rect.x -= target_scroll
+                for box in self.item_box_group:
+                    if box.rect:
+                        box.rect.x -= target_scroll
+            self.player.rect.midbottom = (cp.rect.centerx, cp.rect.bottom)
+            # remove enemies behind the checkpoint so the player doesn't get ambushed on spawn
+            for enemy in list(self.enemy_group):
+                if enemy.rect and enemy.rect.centerx < self.player.rect.centerx - 80:
+                    enemy.kill()
+
+        if self.player is not None:
+            self.safe_spot = (self.player.rect.x + self.bg_scroll, self.player.rect.bottom)
         else:
             self.safe_spot = None
 
@@ -231,17 +284,19 @@ class Game:
         self.explosion_group = pygame.sprite.Group()
         self.popup_group = pygame.sprite.Group()
 
-        self.bg_scroll = 0
-        self.screen_scroll = 0
         self.shake = 0
         self.death_timer = 0
         self.clear_input()
 
         mission_name = LEVEL_NAMES.get(level, f"MISSION {level}")
-        self.show_banner(f"LEVEL {level}", mission_name, frames=120)
+        banner_sub = "CHECKPOINT" if use_checkpoint else mission_name
+        self.show_banner(f"LEVEL {level}", banner_sub, frames=110)
 
         self.fade = ScreenFade("open", BLACK, FADE_SPEED)
         self.state = "playing"
+
+    def respawn_checkpoint(self):
+        self.start_level(self.level, self.level_start_carry, use_checkpoint=True)
 
     def clear_input(self):
         self.moving_left = False
@@ -408,11 +463,42 @@ class Game:
 
     # ---------- input ----------
 
+    def _activate_menu_index(self):
+        if self.menu_index == 0:
+            self.new_run()
+        elif self.menu_index == 1:
+            self.open_levels()
+        elif self.menu_index == 2:
+            self.open_options()
+        elif self.menu_index == 3:
+            self.open_controls()
+        elif self.menu_index == 4:
+            return False
+        return True
+
+    def _activate_pause_index(self):
+        if self.pause_index == 0:
+            self.state = "playing"
+        elif self.pause_index == 1:
+            self.start_level(
+                self.level, self.level_start_carry, use_checkpoint=self.checkpoint_reached
+            )
+        elif self.pause_index == 2:
+            self.open_options()
+        elif self.pause_index == 3:
+            self.open_controls()
+        elif self.pause_index == 4:
+            self.state = "menu"
+
     def handle_event(self, event):
         if self.handle_global_event(event):
             return True
 
         if self.state == "menu":
+            if event.type == pygame.MOUSEMOTION:
+                for i, btn in enumerate(self.menu_buttons):
+                    if btn.rect.collidepoint(event.pos):
+                        self.menu_index = i
             if (
                 event.type == pygame.KEYDOWN
                 and event.key == pygame.K_a
@@ -420,9 +506,17 @@ class Game:
                 and event.mod & pygame.KMOD_SHIFT
             ):
                 self.open_admin()
-            elif self.start_button.clicked(event) or (
-                event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN
+            elif event.type == pygame.KEYDOWN and event.key in (pygame.K_UP, pygame.K_w):
+                self.menu_index = (self.menu_index - 1) % len(self.menu_buttons)
+            elif event.type == pygame.KEYDOWN and event.key in (pygame.K_DOWN, pygame.K_s):
+                self.menu_index = (self.menu_index + 1) % len(self.menu_buttons)
+            elif event.type == pygame.KEYDOWN and event.key in (
+                pygame.K_RETURN,
+                pygame.K_KP_ENTER,
+                pygame.K_SPACE,
             ):
+                return self._activate_menu_index()
+            elif self.start_button.clicked(event):
                 self.new_run()
             elif self.levels_button.clicked(event) or (
                 event.type == pygame.KEYDOWN and event.key == pygame.K_l
@@ -453,9 +547,21 @@ class Game:
                 self.state = self.overlay_return
 
         elif self.state in ("game_over", "victory"):
-            if self.restart_button.clicked(event) or (
+            can_cp = self.state == "game_over" and self.checkpoint_reached
+            if can_cp and (
+                self.checkpoint_button.clicked(event)
+                or (
+                    event.type == pygame.KEYDOWN
+                    and event.key in (pygame.K_RETURN, pygame.K_KP_ENTER)
+                )
+            ):
+                self.respawn_checkpoint()
+            elif self.restart_button.clicked(event) or (
                 event.type == pygame.KEYDOWN
-                and event.key in (pygame.K_RETURN, pygame.K_r)
+                and (
+                    event.key == pygame.K_r
+                    or (not can_cp and event.key in (pygame.K_RETURN, pygame.K_KP_ENTER))
+                )
             ):
                 self.new_run()
             elif self.results_menu_button.clicked(event) or (
@@ -488,14 +594,26 @@ class Game:
                 self.state = self.overlay_return
 
         elif self.state == "paused":
+            if event.type == pygame.MOUSEMOTION:
+                for i, btn in enumerate(self.pause_buttons):
+                    if btn.rect.collidepoint(event.pos):
+                        self.pause_index = i
             key = event.key if event.type == pygame.KEYDOWN else None
-            if self.resume_button.clicked(event) or key in (
+            if key in (pygame.K_UP, pygame.K_w):
+                self.pause_index = (self.pause_index - 1) % len(self.pause_buttons)
+            elif key in (pygame.K_DOWN, pygame.K_s):
+                self.pause_index = (self.pause_index + 1) % len(self.pause_buttons)
+            elif key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
+                self._activate_pause_index()
+            elif self.resume_button.clicked(event) or key in (
                 pygame.K_ESCAPE,
                 pygame.K_p,
             ):
                 self.state = "playing"
             elif self.restart_level_button.clicked(event) or key == pygame.K_r:
-                self.start_level(self.level, self.level_start_carry)
+                self.start_level(
+                    self.level, self.level_start_carry, use_checkpoint=self.checkpoint_reached
+                )
             elif self.pause_options_button.clicked(event) or key == pygame.K_o:
                 self.open_options()
             elif self.pause_controls_button.clicked(event) or key == pygame.K_c:
@@ -512,6 +630,7 @@ class Game:
         if event.type == pygame.KEYDOWN:
             if event.key in (pygame.K_ESCAPE, pygame.K_p):
                 self.clear_input()
+                self.pause_index = 0
                 self.state = "paused"
             if event.key in (pygame.K_a, pygame.K_LEFT):
                 self.moving_left = True
@@ -695,7 +814,6 @@ class Game:
                     and enemy.rect
                     and enemy.rect.colliderect(bullet.hitbox)
                 ):
-                    # explosive rockets deal all damage via explode() so targets aren't hit twice
                     if not bullet.explosive:
                         enemy.take_damage(bullet.damage)
                     self.bullet_hit(bullet)
@@ -705,6 +823,23 @@ class Game:
         bullet.kill()
         if bullet.explosive and bullet.rect:
             self.explode(*bullet.rect.center, damage=bullet.damage, hurt_player=False)
+
+    def check_checkpoint(self):
+        cp = self.world.checkpoint
+        player = self.player
+        if (
+            cp is not None
+            and not cp.active
+            and player is not None
+            and player.is_alive
+            and player.rect is not None
+            and player.rect.colliderect(cp.rect)
+        ):
+            if cp.activate():
+                self.checkpoint_reached = True
+                self.checkpoint_carry = (player.ammo, player.grenades)
+                self.spawn_popup(cp.rect.centerx, cp.rect.top - 12, "CHECKPOINT", GREEN_COLOR)
+                self.show_banner("CHECKPOINT REACHED", None, frames=90)
 
     def update_playing(self):
         if self.state == "level_done":
@@ -723,6 +858,7 @@ class Game:
 
         if self.player is not None:
             self.player.update()
+        self.check_checkpoint()
         self.update_enemies()
         self.update_bullets()
 
@@ -794,6 +930,8 @@ class Game:
             enemy.draw(canvas)
         if self.night:
             lights = [(e.rect.center, EXPLOSION_LIGHT) for e in self.explosion_group]
+            if self.world.checkpoint is not None and self.world.checkpoint.active:
+                lights.append((self.world.checkpoint.rect.center, 130))
             if self.player is not None and self.player.rect is not None:
                 lights.append((self.player.rect.center, PLAYER_LIGHT))
             draw_darkness(canvas, lights)
@@ -847,33 +985,41 @@ class Game:
 
     def draw_menu(self):
         self.menu_world.draw_bg(self.screen, self.menu_scroll, self.night)
-        draw_dim(self.screen, 100)
+        draw_dim(self.screen, 105)
         cx = SCREEN_WIDTH // 2
-        draw_big_text(self.screen, "SHOOTER", (cx, 134), 7)
+        draw_title(self.screen, cx, 118)
         if self.high_score > 0:
-            draw_big_text(self.screen, f"BEST {self.high_score}", (cx, 200), 2, LABEL_COLOR)
-        self.start_button.draw(self.screen)
-        self.levels_button.draw(self.screen)
-        self.options_button.draw(self.screen)
-        self.controls_button.draw(self.screen)
-        self.exit_button.draw(self.screen)
+            draw_big_text(self.screen, f"BEST {self.high_score}", (cx, 192), 2, LABEL_COLOR)
+        for i, btn in enumerate(self.menu_buttons):
+            btn.draw(self.screen, selected=(i == self.menu_index))
         draw_sound_button(self.screen, is_muted(), get_volume())
 
     def draw_results(self, title, title_color):
         cx = SCREEN_WIDTH // 2
-        box = pygame.Rect(0, 0, 520, 410)
-        box.center = (cx, 326)
+        can_cp = self.state == "game_over" and self.checkpoint_reached
+        box = pygame.Rect(0, 0, 520, 470 if can_cp else 420)
+        box.center = (cx, 336)
         draw_panel_box(self.screen, box)
-        draw_big_text(self.screen, title, (cx, 184), 4, title_color)
-        draw_big_text(self.screen, f"SCORE  {self.score}", (cx, 252), 3)
+        draw_big_text(self.screen, title, (cx, 168), 4, title_color)
+        draw_big_text(self.screen, f"SCORE  {self.score}", (cx, 232), 3)
         draw_big_text(
-            self.screen, f"KILLS {self.kills}    LEVEL {self.level}/{self.total_levels}", (cx, 298), 2
+            self.screen,
+            f"KILLS {self.kills}    LEVEL {self.level}/{self.total_levels}",
+            (cx, 276),
+            2,
         )
         if self.admin_run:
             best = "ADMIN RUN"
         else:
             best = "NEW BEST!" if self.new_best else f"BEST {self.high_score}"
-        draw_big_text(self.screen, best, (cx, 336), 2, LABEL_COLOR)
+        draw_big_text(self.screen, best, (cx, 314), 2, LABEL_COLOR)
+        if can_cp:
+            self.checkpoint_button.draw(self.screen)
+            self.restart_button.rect.center = (cx, 448)
+            self.results_menu_button.rect.center = (cx, 512)
+        else:
+            self.restart_button.rect.center = (cx, 404)
+            self.results_menu_button.rect.center = (cx, 468)
         self.restart_button.draw(self.screen)
         self.results_menu_button.draw(self.screen)
 
@@ -936,15 +1082,12 @@ class Game:
         if self.state == "paused":
             cx = SCREEN_WIDTH // 2
             draw_dim(self.screen, 165)
-            box = pygame.Rect(0, 0, 360, 404)
-            box.center = (cx, 326)
+            box = pygame.Rect(0, 0, 380, 428)
+            box.center = (cx, 330)
             draw_panel_box(self.screen, box)
-            draw_big_text(self.screen, "PAUSED", (cx, 168), 4, LABEL_COLOR)
-            self.resume_button.draw(self.screen)
-            self.restart_level_button.draw(self.screen)
-            self.pause_options_button.draw(self.screen)
-            self.pause_controls_button.draw(self.screen)
-            self.main_menu_button.draw(self.screen)
+            draw_big_text(self.screen, "PAUSED", (cx, 158), 4, LABEL_COLOR)
+            for i, btn in enumerate(self.pause_buttons):
+                btn.draw(self.screen, selected=(i == self.pause_index))
             draw_sound_button(self.screen, is_muted(), get_volume())
             return
 

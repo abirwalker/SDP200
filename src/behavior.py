@@ -13,10 +13,24 @@ def player_in_sight(enemy, player, obstacle_list=()):
     )
     if not enemy.vision.colliderect(player.rect):
         return False
-    # no x-ray vision: a wall or crate between us blocks the view
     eye = enemy.rect.center
     target = player.rect.center
     return not any(tile_rect.clipline(eye, target) for _, tile_rect in obstacle_list)
+
+
+def _wall_ahead(enemy, obstacle_list):
+    if enemy.rect is None:
+        return False
+    probe_x = enemy.rect.x + enemy.direction * enemy.speed
+    probe = pygame.Rect(probe_x, enemy.rect.y, enemy.rect.width, enemy.rect.height)
+    return any(tile_rect.colliderect(probe) for _, tile_rect in obstacle_list)
+
+
+def _can_patrol_direction(enemy, obstacle_list):
+    return enemy.ground_ahead(obstacle_list) and not _wall_ahead(enemy, obstacle_list)
+
+
+import pygame
 
 
 def update_enemy(enemy, player, bullet_group, obstacle_list):
@@ -29,7 +43,6 @@ def update_enemy(enemy, player, bullet_group, obstacle_list):
         enemy.shoot(bullet_group)
         return
 
-    # keep patrolling even after the player is dead
     if not enemy.idling and random.randint(1, 200) == 1:
         enemy.update_action(0)
         enemy.idling = True
@@ -42,10 +55,17 @@ def update_enemy(enemy, player, bullet_group, obstacle_list):
             enemy.idling = False
         return
 
-    # turn around at walls and ledges instead of walking into water or off a cliff
-    if enemy.blocked or not enemy.ground_ahead(obstacle_list):
+    if enemy.blocked or not _can_patrol_direction(enemy, obstacle_list):
         enemy.direction *= -1
+        enemy.flip = enemy.direction == -1
         enemy.move_counter = 0
+        # boxed in on a 1-tile perch: stand lookout instead of vibrating back and forth
+        if not _can_patrol_direction(enemy, obstacle_list):
+            enemy.update_action(0)
+            enemy.idling = True
+            enemy.idling_counter = 90
+            enemy.move(False, False, False, obstacle_list)
+            return
 
     enemy.move(enemy.direction == -1, enemy.direction == 1, False, obstacle_list)
     enemy.update_action(1)

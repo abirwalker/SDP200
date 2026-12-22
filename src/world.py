@@ -6,7 +6,7 @@ import pygame
 
 from src.assets import asset_path, load_image
 from src.entities import Soldier
-from src.items import ItemBox
+from src.items import Checkpoint, ItemBox
 from src.night import NIGHT_FILL, draw_sky_extras, tinted
 from src.settings import (
     BG_COLOR,
@@ -21,6 +21,9 @@ from src.settings import (
     TILE_SIZE,
     TILE_TYPES,
 )
+
+SOLID_TILES = frozenset(range(0, 9)) | {12}
+HAZARD_TILES = frozenset({9, 10})
 
 
 def level_path(level):
@@ -45,12 +48,34 @@ def load_level_data(level):
     return data
 
 
+def find_checkpoint_tile(data):
+    """pick a safe, flat main-path ledge near the middle of the level"""
+    mid = COLS // 2
+    for offset in range(0, 45):
+        for col in (mid + offset, mid - offset):
+            if col < 20 or col > COLS - 20:
+                continue
+            for row in range(ROWS - 1, 2, -1):
+                if (
+                    data[row][col] in SOLID_TILES
+                    and data[row - 1][col] == -1
+                    and data[row - 2][col] == -1
+                    and data[row][col - 1] in SOLID_TILES
+                    and data[row][col + 1] in SOLID_TILES
+                    and data[row - 1][col - 1] not in HAZARD_TILES
+                    and data[row - 1][col + 1] not in HAZARD_TILES
+                ):
+                    return (col, row - 1)
+    return None
+
+
 class World:
     def __init__(self):
         self.obstacle_list = []
         self.decoration_list = []
         self.water_list = []
         self.exit_list = []
+        self.checkpoint = None
 
         self.sky_img = load_image("img", "background", "sky_cloud.png")
         self.mountain_img = load_image("img", "background", "mountain.png")
@@ -107,6 +132,14 @@ class World:
                     elif tile == 20:
                         self.exit_list.append((img, img_rect))
 
+        cp = find_checkpoint_tile(data)
+        if cp is not None:
+            col, row = cp
+            self.checkpoint = Checkpoint(
+                col * TILE_SIZE + TILE_SIZE // 2,
+                (row + 1) * TILE_SIZE,
+            )
+
         return player, enemy_group, item_box_group
 
     def draw_bg(self, screen, bg_scroll, night=False):
@@ -146,11 +179,15 @@ class World:
             return
         for _, rect in self.all_tiles():
             rect.x += screen_scroll
+        if self.checkpoint is not None:
+            self.checkpoint.scroll(screen_scroll)
 
     def draw(self, screen):
         for img, rect in self.all_tiles():
             if rect.right > 0 and rect.left < SCREEN_WIDTH:
                 screen.blit(img, rect)
+        if self.checkpoint is not None:
+            self.checkpoint.draw(screen)
 
     def reached_exit(self, player):
         if player is None or not player.is_alive or player.rect is None:

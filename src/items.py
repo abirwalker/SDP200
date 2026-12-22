@@ -200,7 +200,7 @@ class Explosion(pygame.sprite.Sprite):
 
 
 class FloatingText(pygame.sprite.Sprite):
-    """short rising pixel popup for kills and item pickups"""
+    """short rising pixel popup for kills, checkpoints, and pickups"""
 
     def __init__(self, x, y, text, color, font):
         pygame.sprite.Sprite.__init__(self)
@@ -228,3 +228,54 @@ class FloatingText(pygame.sprite.Sprite):
         if self.frames < 15:
             self.image = self.base_image.copy()
             self.image.set_alpha(self.frames * 255 // 15)
+
+
+def _make_checkpoint_image(active):
+    # drawn at 1x pixel art (16x24) then scaled 2x to match the 40px tile style
+    surf = pygame.Surface((16, 24), pygame.SRCALPHA)
+    outline = (8, 10, 12)
+    pole = (165, 178, 184)
+    base = (60, 72, 78)
+    flag_fill = (240, 168, 56) if active else (108, 118, 122)
+    flag_hi = (255, 224, 128) if active else (142, 152, 156)
+
+    # base plate
+    pygame.draw.rect(surf, outline, (1, 20, 10, 4))
+    pygame.draw.rect(surf, base, (2, 21, 8, 2))
+    # pole + top cap
+    pygame.draw.rect(surf, outline, (4, 1, 4, 20))
+    pygame.draw.rect(surf, pole, (5, 2, 2, 19))
+    pygame.draw.rect(surf, flag_hi, (5, 2, 2, 2))
+    # pennant flag
+    pygame.draw.rect(surf, outline, (7, 3, 9, 9))
+    pygame.draw.rect(surf, flag_fill, (8, 4, 7, 7))
+    pygame.draw.rect(surf, flag_hi, (8, 4, 6, 2))
+    return pygame.transform.scale_by(surf, 2)
+
+
+class Checkpoint(pygame.sprite.Sprite):
+    """mid-level respawn flag; activates once when the player passes it"""
+
+    def __init__(self, world_x, bottom_y):
+        pygame.sprite.Sprite.__init__(self)
+        self.world_x = world_x
+        self.bottom_y = bottom_y
+        self.active = False
+        self.inactive_img = _make_checkpoint_image(False)
+        self.active_img = _make_checkpoint_image(True)
+        self.image = self.inactive_img
+        self.rect = self.image.get_rect(midbottom=(world_x, bottom_y))
+
+    def activate(self):
+        if self.active:
+            return False
+        self.active = True
+        self.image = self.active_img
+        return True
+
+    def scroll(self, screen_scroll):
+        self.rect.x += screen_scroll
+
+    def draw(self, screen):
+        if self.rect.right > 0 and self.rect.left < SCREEN_WIDTH:
+            screen.blit(self.image, self.rect)

@@ -1,4 +1,4 @@
-# Shooter (SDP200)
+# Iron Vanguard (SDP200)
 
 A 2D side-scrolling pixel-art shooter built with Python and `pygame-ce` for the **CSE 200 (Software Development Project)** course at BUBT.
 
@@ -6,6 +6,7 @@ Run, jump, and fight through 7 handcrafted missions — *Outpost*, *Bridge*, *Ca
 
 ## Features
 
+- **Mid-level checkpoints**: Every mission includes an automatic midpoint checkpoint flag — reach it to respawn there on death with full health and fair ammo.
 - **7-level campaign with Level Select**: Beat missions to unlock them permanently and replay any unlocked mission from the **LEVELS** menu.
 - **4 unlockable weapons**: Start with the Rifle and unlock the SMG (1,000 pts), Shotgun (2,000 pts), and Rocket Launcher (3,000 pts) during a run, each awarding +20 bonus ammo.
 - **Responsive platforming**: Coyote time, jump buffering, crisp wall snapping, and bouncing spinning grenades with screen shake and explosions.

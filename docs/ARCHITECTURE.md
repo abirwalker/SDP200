@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-**Shooter** is a 2D side-scrolling action-platformer built in Python with `pygame-ce`. The codebase separates configuration, asset caching, physics/entities, AI, rendering/UI, and level loading into small focused modules under `src/`, coordinated by the `Game` state machine in `main.py`.
+**Iron Vanguard** is a 2D side-scrolling action-platformer built in Python with `pygame-ce`. The codebase separates configuration, asset caching, physics/entities, AI, rendering/UI, and level loading into small focused modules under `src/`, coordinated by the `Game` state machine in `main.py`.
 
 ## 2. Game Loop & State Machine
 
@@ -34,6 +34,7 @@
   - `Bullet`: Swept horizontal `hitbox` prevents fast projectiles from tunneling through walls or targets.
   - `Grenade`: Physics-driven parabolic arc with separate X/Y tile collision passes, bounce damping, rolling friction, rotation, and water fizzle.
   - `ItemBox`: Ammo, grenade, and health pickups.
+  - `Checkpoint`: Midpoint respawn flag automatically placed on a safe flat main-path ledge per level; activates on contact and emits a warm glow in night mode.
   - `Explosion` & `FloatingText`: Animated blast frames and rising pixel popups for kills/pickups.
 - **`src/weapons.py`**: Immutable `Weapon` dataclass definitions and procedural sprite generation for SMG, shotgun pellets, and rockets.
 - **`src/night.py`**: Cached tinted parallax layers, star field, moon, and radial light masks blended with `BLEND_RGBA_MIN`.

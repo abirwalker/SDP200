@@ -1,16 +1,13 @@
 """window size and fullscreen.
 
-the game is always drawn at SCREEN_WIDTH x SCREEN_HEIGHT. the window is opened
-with pygame.SCALED, so SDL stretches that picture to whatever size the window
-is and maps the mouse back. changing the resolution only resizes the window,
-the game logic never sees it.
+the game always renders at SCREEN_WIDTH x SCREEN_HEIGHT with pygame.SCALED,
+so SDL handles stretching and mouse coordinate mapping automatically.
 """
 
 import pygame
 
 from src.settings import SCREEN_HEIGHT, SCREEN_WIDTH
 
-# 16:9 window sizes (the same shape as the game, so no black bars), smallest first
 RESOLUTIONS = [
     (SCREEN_WIDTH, SCREEN_HEIGHT),
     (1280, 720),
@@ -26,8 +23,6 @@ FALLBACK_DESKTOP = (1920, 1080)
 
 
 def open_window(fullscreen):
-    # not resizable: a hand-dragged window could be any shape and bring the
-    # black bars back, the options screen offers 16:9 sizes instead
     flags = pygame.SCALED
     if fullscreen:
         flags |= pygame.FULLSCREEN
@@ -42,7 +37,6 @@ def get_window():
 
 
 def desktop_size():
-    """resolution of the monitor the game is on"""
     try:
         sizes = pygame.display.get_desktop_sizes()
     except pygame.error:
@@ -51,15 +45,12 @@ def desktop_size():
 
 
 def available_resolutions():
-    """the 16:9 presets that fit on this monitor (always at least the smallest)"""
     dw, dh = desktop_size()
     sizes = [size for size in RESOLUTIONS if size[0] <= dw and size[1] <= dh]
     return sizes or RESOLUTIONS[:1]
 
 
 def step_resolution(current, step):
-    """next bigger (step 1) or smaller (step -1) preset from `current`.
-    `current` may be a size the player dragged the window to by hand."""
     sizes = available_resolutions()
     if tuple(current) in sizes:
         index = sizes.index(tuple(current)) + step
@@ -81,12 +72,9 @@ def clamp_to_desktop(size):
 
 
 def apply_display(fullscreen, size):
-    """fullscreen always uses the monitor's own resolution (sharpest, no mode
-    switch flicker); in a window the window is resized to `size`"""
     window = get_window()
     if window is None:
-        open_window(fullscreen)
-        return
+        return open_window(fullscreen)
     try:
         if fullscreen:
             window.set_fullscreen(desktop=True)
@@ -95,7 +83,8 @@ def apply_display(fullscreen, size):
             window.size = clamp_to_desktop(size)
             window.position = pygame.WINDOWPOS_CENTERED
     except pygame.error:
-        open_window(fullscreen)
+        return open_window(fullscreen)
+    return pygame.display.get_surface()
 
 
 def current_window_size():

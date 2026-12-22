@@ -2,13 +2,14 @@ import pygame
 
 from src.assets import load_animation, play_sound
 from src.items import Bullet, Grenade
-from src.weapons import WEAPONS, bullet_image
 from src.settings import (
     COLS,
+    COYOTE_FRAMES,
     ENEMY_DAMAGE,
     ENEMY_VISION,
     GRAVITY,
     GRENADE_COOLDOWN,
+    JUMP_BUFFER_FRAMES,
     JUMP_FORCE,
     PLAYER_AMMO,
     PLAYER_GRENADES,
@@ -19,6 +20,11 @@ from src.settings import (
     SHOOT_COOLDOWN,
     TILE_SIZE,
 )
+from src.weapons import WEAPONS, bullet_image
+
+ANIMATION_FRAME_STEP = 6
+DEATH_LINGER_FRAMES = 54
+DEATH_BLINK_START = 15
 
 
 class Soldier(pygame.sprite.Sprite):
@@ -36,8 +42,11 @@ class Soldier(pygame.sprite.Sprite):
         self.flip = False
         self.vel_y = 0
         self.in_air = False
+        self.coyote_timer = 0
+        self.jump_buffer = 0
         self.direction = 1
-        self.death_time = 0
+        self.death_frames = 0
+        self.void_frames = 0
         self.move_counter = 0
         self.idling = False
         self.idling_counter = 0
@@ -46,29 +55,27 @@ class Soldier(pygame.sprite.Sprite):
         self.drown_alpha = 255
         self.void_falling = False
         self.hurt_timer = 0
-        # set by move() when a wall stopped us, enemies use it to turn around
         self.blocked = False
-        # so a kill is only scored once
         self.counted = False
-        # admin mode switches (player only)
         self.invincible = False
         self.infinite_ammo = False
         self.flying = False
-        # the player's current gun (enemies always use the basic rifle)
         self.weapon = WEAPONS[0]
 
         self.animation_list = []
         self.frame_index = 0
         self.action = 0
-        self.update_time = pygame.time.get_ticks()
+        self.anim_timer = 0
 
-        animation_types = ["Idle", "Run", "Jump", "Death"]
-        for anim in animation_types:
+        for anim in ("Idle", "Run", "Jump", "Death"):
             self.animation_list.append(load_animation(self.char_type, anim, scale))
 
         self.image = self.animation_list[self.action][self.frame_index]
         self.rect = self.image.get_rect()
         self.rect.center = (x, y)
+
+    def queue_jump(self):
+        self.jump_buffer = JUMP_BUFFER_FRAMES
 
     def update(self, screen_scroll=0):
         self.update_animation()
@@ -78,6 +85,8 @@ class Soldier(pygame.sprite.Sprite):
             self.grenade_cooldown -= 1
         if self.hurt_timer > 0:
             self.hurt_timer -= 1
+        if self.jump_buffer > 0:
+            self.jump_buffer -= 1
         if self.char_type == "enemy" and self.rect is not None:
             self.rect.x += screen_scroll
 
@@ -88,8 +97,14 @@ class Soldier(pygame.sprite.Sprite):
                 self.kill()
 
         if self.void_falling and self.rect is not None:
+            self.void_frames += 1
             self.rect.y += 3
             if self.rect.top > SCREEN_HEIGHT + 40:
+                self.kill()
+
+        if self.death_frames > 0:
+            self.death_frames += 1
+            if self.death_frames > DEATH_LINGER_FRAMES:
                 self.kill()
 
     def move(self, moving_left, moving_right, jump, obstacle_list, bg_scroll=0):
@@ -100,32 +115,48 @@ class Soldier(pygame.sprite.Sprite):
         dx = 0
         dy = 0
 
-        if moving_left:
+        # opposing directions cancel out instead of favoring right
+        if moving_left and not moving_right:
             dx = -self.speed
             self.flip = True
             self.direction = -1
-        if moving_right:
+        elif moving_right and not moving_left:
             dx = self.speed
             self.flip = False
             self.direction = 1
 
-        if jump and not self.in_air:
+        if self.in_air:
+            if self.coyote_timer > 0:
+                self.coyote_timer -= 1
+        else:
+            self.coyote_timer = COYOTE_FRAMES
+
+        want_jump = jump or self.jump_buffer > 0
+        if want_jump and self.coyote_timer > 0:
             self.vel_y = JUMP_FORCE
             self.in_air = True
+            self.coyote_timer = 0
+            self.jump_buffer = 0
+            if self.char_type == "player":
+                play_sound("jump.wav")
 
-        self.vel_y += GRAVITY
-        self.vel_y = min(self.vel_y, 10)
+        self.vel_y = min(self.vel_y + GRAVITY, 10)
         dy += int(self.vel_y)
         if 0 < self.vel_y < 1:
             dy = 1
 
         self.blocked = False
-        for _, tile_rect in obstacle_list:
-            if tile_rect.colliderect(
-                self.rect.x + dx, self.rect.y, self.rect.width, self.rect.height
-            ):
-                dx = 0
-                self.blocked = True
+        if dx != 0:
+            for _, tile_rect in obstacle_list:
+                if tile_rect.colliderect(
+                    self.rect.x + dx, self.rect.y, self.rect.width, self.rect.height
+                ):
+                    if dx > 0:
+                        dx = tile_rect.left - self.rect.right
+                    else:
+                        dx = tile_rect.right - self.rect.left
+                    self.blocked = True
+                    break
 
         self.in_air = True
         for _, tile_rect in obstacle_list:
@@ -139,10 +170,13 @@ class Soldier(pygame.sprite.Sprite):
                     self.vel_y = 0
                     self.in_air = False
                     dy = tile_rect.top - self.rect.bottom
+                break
 
         if self.char_type == "player":
-            if self.rect.left + dx < 0 or self.rect.right + dx > SCREEN_WIDTH:
-                dx = 0
+            if self.rect.left + dx < 0:
+                dx = -self.rect.left
+            elif self.rect.right + dx > SCREEN_WIDTH:
+                dx = SCREEN_WIDTH - self.rect.right
 
         self.rect.x += dx
         self.rect.y += dy
@@ -186,7 +220,6 @@ class Soldier(pygame.sprite.Sprite):
         bx = self.rect.centerx + int(0.6 * self.rect.width * self.direction)
         image = bullet_image(weapon.look, self.direction)
         for i in range(weapon.pellets):
-            # pellets fan out evenly from -spread to +spread
             vy = 0.0
             if weapon.pellets > 1:
                 vy = weapon.spread * (2 * i / (weapon.pellets - 1) - 1)
@@ -216,8 +249,7 @@ class Soldier(pygame.sprite.Sprite):
         gx = self.rect.centerx + int(0.5 * self.rect.width * self.direction)
         gy = self.rect.top
         grenade = Grenade(gx, gy, self.direction)
-        # standing right against a wall: the spawn point would be inside it,
-        # so let go of the grenade from our own middle instead
+        # spawn at center if pressed against a wall so it doesn't clip inside
         if any(tile.colliderect(grenade.hitbox) for _, tile in obstacle_list):
             grenade = Grenade(self.rect.centerx, gy, self.direction)
         grenade_group.add(grenade)
@@ -225,11 +257,9 @@ class Soldier(pygame.sprite.Sprite):
             self.grenades -= 1
 
     def take_damage(self, amount):
-        """returns True if this hit killed us"""
         if not self.is_alive:
             return False
         if self.invincible:
-            # still flash so hits are visible, but no damage
             self.hurt_timer = PLAYER_HURT_FRAMES
             return False
         self.health = max(0, self.health - amount)
@@ -240,8 +270,7 @@ class Soldier(pygame.sprite.Sprite):
         return False
 
     def fall(self, obstacle_list):
-        """gravity for a dead body, so someone shot mid-jump drops to the
-        floor instead of hanging in the air during the death animation"""
+        """gravity for dead bodies so mid-air kills drop to the floor"""
         if self.rect is None:
             return
         self.vel_y = min(self.vel_y + GRAVITY, 10)
@@ -256,7 +285,6 @@ class Soldier(pygame.sprite.Sprite):
         self.rect.y += dy
 
     def ground_ahead(self, obstacle_list):
-        """is there floor one step in front of us? stops enemies walking off ledges"""
         if self.rect is None or self.in_air:
             return True
         probe = (
@@ -266,16 +294,18 @@ class Soldier(pygame.sprite.Sprite):
         return any(tile_rect.collidepoint(probe) for _, tile_rect in obstacle_list)
 
     def update_animation(self):
-        ANIMATION_COOLDOWN = 100
-        self.image = self.animation_list[self.action][self.frame_index]
-        if pygame.time.get_ticks() - self.update_time > ANIMATION_COOLDOWN:
-            self.update_time = pygame.time.get_ticks()
-            self.frame_index += 1
-        if self.frame_index >= len(self.animation_list[self.action]):
+        frames = self.animation_list[self.action]
+        self.image = frames[self.frame_index]
+        self.anim_timer += 1
+        if self.anim_timer < ANIMATION_FRAME_STEP:
+            return
+        self.anim_timer = 0
+        self.frame_index += 1
+        if self.frame_index >= len(frames):
             if self.action == 3:
-                self.frame_index = len(self.animation_list[self.action]) - 1
-                if self.death_time == 0:
-                    self.death_time = pygame.time.get_ticks()
+                self.frame_index = len(frames) - 1
+                if self.death_frames == 0:
+                    self.death_frames = 1
             else:
                 self.frame_index = 0
 
@@ -283,7 +313,7 @@ class Soldier(pygame.sprite.Sprite):
         if new_action != self.action:
             self.action = new_action
             self.frame_index = 0
-            self.update_time = pygame.time.get_ticks()
+            self.anim_timer = 0
 
     def draw(self, screen):
         if self.drowning:
@@ -295,24 +325,17 @@ class Soldier(pygame.sprite.Sprite):
                 screen.blit(img, self.rect)
             return
 
-        if self.void_falling:
-            if (pygame.time.get_ticks() // 60) % 2 == 0:
-                return
+        if self.void_falling and (self.void_frames // 4) % 2 == 0:
+            return
 
-        if self.death_time > 0:
-            elapsed = pygame.time.get_ticks() - self.death_time
-            if elapsed > 900:
-                self.kill()
-                return
-            if elapsed > 250 and (elapsed // 80) % 2 == 0:
-                return
+        if self.death_frames > DEATH_BLINK_START and (self.death_frames // 5) % 2 == 0:
+            return
 
         if self.image is not None and self.rect is not None:
             img = self.image
             if self.flip:
                 img = pygame.transform.flip(img, True, False)
             if self.hurt_timer > 0 and self.is_alive:
-                # red flash when hit
                 img = img.copy()
                 img.fill((150, 0, 0), special_flags=pygame.BLEND_RGB_ADD)
             screen.blit(img, self.rect)

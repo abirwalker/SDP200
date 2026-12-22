@@ -38,21 +38,16 @@ class Bullet(pygame.sprite.Sprite):
         self.speed = speed
         self.range = bullet_range
         self.start_x = x
-        # "player" or "enemy", so enemies stop shooting each other
         self.owner = owner
         self.damage = damage
-        # rockets blow up where they hit instead of just doing damage
         self.explosive = explosive
-        # up/down drift, used for the shotgun spread
         self.vy = vy
         self.y = float(y)
         self.image = image or load_image("img", "icons", "bullet.png")
         self.rect = self.image.get_rect()
         self.rect.center = (x, y)
         self.direction = direction
-        # the bullet spawns a bit in front of the gun, so a soldier standing
-        # right on top of the shooter is behind the spawn point. the first
-        # hit check sweeps back to the shooter's center so point-blank shots land.
+        # first check sweeps back to shooter center so point-blank shots land
         self.trail_x = x if muzzle_x is None else muzzle_x
         self.hitbox = self.rect.copy()
 
@@ -64,8 +59,6 @@ class Bullet(pygame.sprite.Sprite):
         self.y += self.vy
         self.rect.centery = int(self.y)
         self.start_x += screen_scroll
-        # everything the bullet passed through this frame, so it can't skip
-        # over a target either
         left = min(self.trail_x, self.rect.left)
         right = max(self.trail_x, self.rect.right)
         self.hitbox = pygame.Rect(left, self.rect.top, right - left, self.rect.height)
@@ -87,25 +80,28 @@ class ItemBox(pygame.sprite.Sprite):
         self.rect.midbottom = (x, y)
 
     def update(self, screen_scroll, player):
-        """returns True when the player picks it up"""
+        """returns pickup label string on collection, or None"""
         if not self.rect:
-            return False
+            return None
         self.rect.x += screen_scroll
 
         if player is None or not player.is_alive or not player.rect:
-            return False
+            return None
         if self.rect.colliderect(player.rect):
             if self.item_type == "ammo":
                 player.ammo += AMMO_BOX_AMOUNT
+                label = f"+{AMMO_BOX_AMOUNT} AMMO"
             elif self.item_type == "grenade":
                 player.grenades += GRENADE_BOX_AMOUNT
-            elif self.item_type == "health":
+                label = f"+{GRENADE_BOX_AMOUNT} GRENADE"
+            else:
                 player.health = min(
                     player.health + HEALTH_BOX_AMOUNT, player.max_health
                 )
+                label = f"+{HEALTH_BOX_AMOUNT} HP"
             self.kill()
-            return True
-        return False
+            return label
+        return None
 
 
 class Grenade(pygame.sprite.Sprite):
@@ -130,20 +126,21 @@ class Grenade(pygame.sprite.Sprite):
         dy = self.vel_y
         box = self.hitbox
 
+        # break on first hit per axis so multi-tile walls don't double-flip direction
         for _, tile_rect in obstacle_list:
-            # hit a wall: bounce back
             if tile_rect.colliderect(box.x + dx, box.y, box.width, box.height):
                 self.direction *= -1
                 self.speed *= 0.5
                 dx = self.direction * self.speed
+                break
+
+        for _, tile_rect in obstacle_list:
             if tile_rect.colliderect(box.x, box.y + dy, box.width, box.height):
                 if self.vel_y < 0:
-                    # hit a ceiling: stop going up but keep moving sideways
                     self.vel_y = 0
                     dy = tile_rect.bottom - box.top
                 else:
                     dy = tile_rect.top - box.bottom
-                    # hit the ground: small bounce, then roll and slow down
                     if self.vel_y > GRENADE_MIN_BOUNCE:
                         self.vel_y = -self.vel_y * GRENADE_BOUNCE
                     else:
@@ -151,11 +148,11 @@ class Grenade(pygame.sprite.Sprite):
                     self.speed *= GRENADE_FRICTION
                     if self.speed < 0.5:
                         self.speed = 0
+                break
 
         box.x += int(dx) + screen_scroll
         box.y += int(dy)
 
-        # spin while moving, slows down as it rolls to a stop
         self.angle -= self.direction * self.speed * 3
         self.image = pygame.transform.rotate(self.original_image, self.angle)
         self.rect = self.image.get_rect(center=box.center)
@@ -164,8 +161,6 @@ class Grenade(pygame.sprite.Sprite):
             self.kill()
             return False
 
-        # a grenade that lands in water fizzles out instead of sinking
-        # forever and blowing up somewhere under the level
         if any(tile.colliderect(box) for _, tile in water_list):
             self.kill()
             return False
@@ -194,12 +189,42 @@ class Explosion(pygame.sprite.Sprite):
         if not self.rect:
             return
         self.rect.x += screen_scroll
-        EXPLOSION_SPEED = 4
         self.counter += 1
-        if self.counter >= EXPLOSION_SPEED:
+        if self.counter >= 4:
             self.counter = 0
             self.frame_index += 1
             if self.frame_index >= len(self.frames):
                 self.kill()
             else:
                 self.image = self.frames[self.frame_index]
+
+
+class FloatingText(pygame.sprite.Sprite):
+    """short rising pixel popup for kills and item pickups"""
+
+    def __init__(self, x, y, text, color, font):
+        pygame.sprite.Sprite.__init__(self)
+        label = font.render(text, False, color)
+        shadow = font.render(text, False, (8, 10, 12))
+        small = pygame.Surface(
+            (label.get_width() + 1, label.get_height() + 1), pygame.SRCALPHA
+        )
+        small.blit(shadow, (1, 1))
+        small.blit(label, (0, 0))
+        self.base_image = pygame.transform.scale_by(small, 2)
+        self.image = self.base_image
+        self.rect = self.image.get_rect(center=(x, y))
+        self.y = float(y)
+        self.frames = 42
+
+    def update(self, screen_scroll=0):
+        self.rect.x += screen_scroll
+        self.y -= 0.7
+        self.rect.centery = int(self.y)
+        self.frames -= 1
+        if self.frames <= 0:
+            self.kill()
+            return
+        if self.frames < 15:
+            self.image = self.base_image.copy()
+            self.image.set_alpha(self.frames * 255 // 15)

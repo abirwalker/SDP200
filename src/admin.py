@@ -1,10 +1,8 @@
 """admin mode: password screen + admin panel (immortal mode, unlimited ammo,
-level select).
+fly, and level select).
 
-the password is never stored. admin.json keeps only a random salt and a
-PBKDF2 hash of it, and that file is git-ignored so it stays on this machine.
-the first time admin mode is opened the game asks to create the password.
-forgot it? delete admin.json and set a new one.
+admin.json stores only a random salt and a PBKDF2 hash and is git-ignored.
+delete admin.json to reset the password.
 """
 
 import hashlib
@@ -15,7 +13,7 @@ from pathlib import Path
 
 import pygame
 
-from src.settings import SCREEN_HEIGHT, SCREEN_WIDTH
+from src.settings import SCREEN_WIDTH
 from src.ui import (
     EMPTY_SEG,
     LABEL_COLOR,
@@ -23,6 +21,7 @@ from src.ui import (
     TEXT_COLOR,
     draw_big_text,
     draw_dim,
+    draw_panel_box,
 )
 
 ADMIN_FILE = Path(__file__).resolve().parent.parent / "admin.json"
@@ -32,9 +31,6 @@ MAX_LENGTH = 24
 MAX_TRIES = 5
 LOCKOUT_MS = 30_000
 ERROR_RED = (216, 60, 50)
-
-
-# ---------- password storage ----------
 
 
 def _hash(password, salt):
@@ -61,13 +57,7 @@ def check_password(password):
     return hmac.compare_digest(_hash(password, salt), stored)
 
 
-# ---------- password screen ----------
-
-
 class AdminLogin:
-    """typing screen. asks to create a password the first time, after that
-    asks for it. handle_event returns 'ok' or 'cancel'."""
-
     def __init__(self):
         self.tries = 0
         self.locked_until = 0
@@ -76,7 +66,7 @@ class AdminLogin:
     def reset(self):
         self.creating = not password_is_set()
         self.text = ""
-        self.first = None  # first entry while creating, waiting for the confirm
+        self.first = None
         self.message = ""
 
     def locked(self):
@@ -128,37 +118,35 @@ class AdminLogin:
         return None
 
     def draw(self, screen):
-        draw_dim(screen, 200)
+        draw_dim(screen, 195)
         cx = SCREEN_WIDTH // 2
-        draw_big_text(screen, "ADMIN", (cx, 150), 6, LABEL_COLOR)
+        box = pygame.Rect(0, 0, 560, 320)
+        box.center = (cx, 310)
+        draw_panel_box(screen, box)
+        draw_big_text(screen, "ADMIN", (cx, 196), 4, LABEL_COLOR)
 
         if self.creating:
-            prompt = "CREATE ADMIN PASSWORD" if self.first is None else "TYPE IT AGAIN"
+            prompt = "CREATE PASSWORD" if self.first is None else "CONFIRM PASSWORD"
         else:
-            prompt = "ENTER ADMIN PASSWORD"
-        draw_big_text(screen, prompt, (cx, 250), 3)
+            prompt = "ENTER PASSWORD"
+        draw_big_text(screen, prompt, (cx, 256), 2)
 
-        box = pygame.Rect(0, 0, 420, 56)
-        box.center = (cx, 320)
-        pygame.draw.rect(screen, OUTLINE, box.inflate(8, 8))
-        pygame.draw.rect(screen, EMPTY_SEG, box)
-        pygame.draw.rect(screen, LABEL_COLOR, box, 2)
-        # show stars, never the password itself
+        field = pygame.Rect(0, 0, 400, 52)
+        field.center = (cx, 320)
+        pygame.draw.rect(screen, OUTLINE, field.inflate(6, 6))
+        pygame.draw.rect(screen, EMPTY_SEG, field)
+        pygame.draw.rect(screen, LABEL_COLOR, field, 2)
         blink = "_" if (pygame.time.get_ticks() // 400) % 2 == 0 else " "
-        draw_big_text(screen, "*" * len(self.text) + blink, box.center, 3)
+        draw_big_text(screen, "*" * len(self.text) + blink, field.center, 3)
 
         if self.locked():
             seconds = (self.locked_until - pygame.time.get_ticks()) // 1000 + 1
             draw_big_text(
-                screen, f"TOO MANY TRIES - WAIT {seconds}s", (cx, 390), 2, ERROR_RED
+                screen, f"LOCKED - WAIT {seconds}s", (cx, 386), 2, ERROR_RED
             )
         elif self.message:
-            draw_big_text(screen, self.message, (cx, 390), 2, ERROR_RED)
+            draw_big_text(screen, self.message, (cx, 386), 2, ERROR_RED)
 
-        draw_big_text(screen, "ENTER CONFIRM   ESC CANCEL", (cx, SCREEN_HEIGHT - 40), 2)
-
-
-# ---------- admin panel ----------
 
 ROWS = [
     "IMMORTAL MODE",
@@ -171,11 +159,11 @@ ROWS = [
 ]
 IMMORTAL, AMMO, FLY, LEVEL, PLAY, LOGOUT, BACK = range(len(ROWS))
 TOGGLES = {IMMORTAL: "immortal", AMMO: "ammo", FLY: "fly"}
-FIRST_ROW_Y = 180
-ROW_GAP = 54
-LABEL_X = SCREEN_WIDTH // 2 - 290
-VALUE_X = SCREEN_WIDTH // 2 + 160
-ARROW_OFFSET = 130
+FIRST_ROW_Y = 186
+ROW_GAP = 50
+LABEL_X = SCREEN_WIDTH // 2 - 260
+VALUE_X = SCREEN_WIDTH // 2 + 150
+ARROW_OFFSET = 110
 
 
 def row_y(row):
@@ -184,7 +172,7 @@ def row_y(row):
 
 def row_rect(row):
     return pygame.Rect(
-        LABEL_X - 30, row_y(row) - 25, 2 * (SCREEN_WIDTH // 2 - LABEL_X + 30), 50
+        LABEL_X - 24, row_y(row) - 22, 2 * (SCREEN_WIDTH // 2 - LABEL_X + 24), 44
     )
 
 
@@ -194,12 +182,9 @@ def arrow_rect(row, step):
 
 
 class AdminMenu:
-    """handle_event returns 'play', 'logout', 'back' or None"""
-
     def __init__(self, settings, level_count):
-        # settings is the game's admin dict: immortal, ammo, fly, level
         self.settings = settings
-        self.level_count = level_count
+        self.level_count = max(1, level_count)
         self.selected = PLAY
 
     def change(self, row, step):
@@ -257,9 +242,12 @@ class AdminMenu:
         return None
 
     def draw(self, screen):
-        draw_dim(screen, 190)
+        draw_dim(screen, 185)
         cx = SCREEN_WIDTH // 2
-        draw_big_text(screen, "ADMIN MODE", (cx, 110), 5, LABEL_COLOR)
+        box = pygame.Rect(0, 0, 640, 470)
+        box.center = (cx, 322)
+        draw_panel_box(screen, box)
+        draw_big_text(screen, "ADMIN MODE", (cx, 126), 4, LABEL_COLOR)
 
         for row, name in enumerate(ROWS):
             y = row_y(row)
@@ -282,17 +270,3 @@ class AdminMenu:
             if row == LEVEL:
                 draw_big_text(screen, "<", arrow_rect(row, -1).center, 3)
                 draw_big_text(screen, ">", arrow_rect(row, 1).center, 3)
-
-        draw_big_text(
-            screen,
-            "ADMIN RUNS DO NOT COUNT FOR THE HIGH SCORE",
-            (cx, SCREEN_HEIGHT - 62),
-            2,
-            LABEL_COLOR,
-        )
-        draw_big_text(
-            screen,
-            "UP/DOWN SELECT   LEFT/RIGHT CHANGE   ENTER OK   ESC BACK",
-            (cx, SCREEN_HEIGHT - 30),
-            2,
-        )

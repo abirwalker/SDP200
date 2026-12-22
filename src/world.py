@@ -1,5 +1,6 @@
 import csv
 import os
+from itertools import chain
 
 import pygame
 
@@ -27,8 +28,6 @@ def level_path(level):
 
 
 def level_exists(level):
-    # any levelN_data.csv on disk is part of the campaign, so adding a level
-    # is just adding its csv file
     return 1 <= level <= MAX_LEVELS and os.path.exists(level_path(level))
 
 
@@ -37,7 +36,11 @@ def load_level_data(level):
     with open(level_path(level), newline="") as csvfile:
         reader = csv.reader(csvfile, delimiter=",")
         for y, row in enumerate(reader):
+            if y >= ROWS:
+                break
             for x, tile in enumerate(row):
+                if x >= COLS:
+                    break
                 data[y][x] = int(tile)
     return data
 
@@ -67,7 +70,7 @@ class World:
 
         for y, row in enumerate(data):
             for x, tile in enumerate(row):
-                if tile >= 0:
+                if 0 <= tile < TILE_TYPES:
                     img = self.tile_images[tile]
                     img_rect = img.get_rect()
                     img_rect.x = x * TILE_SIZE
@@ -118,8 +121,7 @@ class World:
             (self.pine1_img, 0.7, SCREEN_HEIGHT - self.pine1_img.get_height() - 150),
             (self.pine2_img, 0.8, SCREEN_HEIGHT - self.pine2_img.get_height()),
         ]
-        # tile each layer with modulo so it never runs out, even on the menu
-        # where the background scrolls forever
+        # modulo tiling keeps the parallax seamless even on infinite menu scroll
         for index, (img, speed, y) in enumerate(layers):
             if night:
                 img = tinted(img)
@@ -129,16 +131,17 @@ class World:
                 screen.blit(img, (x, y))
                 x += width
             if night and index == 0:
-                # stars and moon sit on the sky, behind the mountains
                 draw_sky_extras(screen, bg_scroll)
 
     def all_tiles(self):
-        return (
-            self.obstacle_list + self.water_list + self.decoration_list + self.exit_list
+        return chain(
+            self.obstacle_list,
+            self.water_list,
+            self.decoration_list,
+            self.exit_list,
         )
 
     def scroll(self, screen_scroll):
-        # done before anything else moves so collisions use this frame's positions
         if screen_scroll == 0:
             return
         for _, rect in self.all_tiles():

@@ -3,22 +3,26 @@ from functools import cache
 import pygame
 
 from src.assets import load_image
-from src.settings import SCREEN_HEIGHT, SCREEN_WIDTH
+from src.settings import LEVEL_NAMES, SCREEN_HEIGHT, SCREEN_WIDTH
 
 # hud is drawn on a tiny surface then scaled up 2x so it gets the same
 # chunky pixels as the tiles. all hud numbers below are in small pixels.
 HUD_SCALE = 2
 HUD_W = 96
 HUD_H = 36
-INFO_W = 84
+INFO_W = 92
+INFO_H = 46
 
 OUTLINE = (8, 10, 12)
 PANEL = (34, 44, 48)
 PANEL_LIGHT = (70, 86, 90)
 PANEL_DARK = (20, 26, 28)
+PANEL_HOVER = (48, 62, 68)
 TEXT_COLOR = (255, 236, 190)
 LABEL_COLOR = (232, 150, 60)
+GREEN_COLOR = (130, 224, 110)
 EMPTY_SEG = (14, 18, 20)
+LOCKED_COLOR = (96, 104, 102)
 BLACK = (0, 0, 0)
 DEATH_RED = (110, 20, 20)
 
@@ -29,7 +33,7 @@ def hud_font():
 
 
 def draw_text(surface, text, x, center_y, color):
-    # antialias off on purpose, smooth text looked wrong next to pixel art
+    # antialias off on purpose so text matches the pixel art
     font = hud_font()
     shadow = font.render(text, False, OUTLINE)
     label = font.render(text, False, color)
@@ -39,9 +43,6 @@ def draw_text(surface, text, x, center_y, color):
 
 
 def draw_big_text(surface, text, center, scale, color=TEXT_COLOR, anchor="center"):
-    """same pixel font as the hud, just blown up, so menus match the game.
-    anchor picks which point of the text sits on `center` (center, midleft,
-    midright). returns the rect it was drawn in."""
     font = hud_font()
     label = font.render(text, False, color)
     shadow = font.render(text, False, OUTLINE)
@@ -56,16 +57,23 @@ def draw_big_text(surface, text, center, scale, color=TEXT_COLOR, anchor="center
     return rect
 
 
-def draw_panel(surface, w, h):
-    # two overlapping rects = 1px outline with the corners cut off
+def draw_panel(surface, w, h, fill=PANEL, light=PANEL_LIGHT, dark=PANEL_DARK):
+    # two overlapping rects = 1px outline with cut corners
     pygame.draw.rect(surface, OUTLINE, (1, 0, w - 2, h))
     pygame.draw.rect(surface, OUTLINE, (0, 1, w, h - 2))
-    pygame.draw.rect(surface, PANEL, (1, 1, w - 2, h - 2))
-    # bevel: light on top/left, dark on bottom/right
-    pygame.draw.line(surface, PANEL_LIGHT, (2, 1), (w - 3, 1))
-    pygame.draw.line(surface, PANEL_LIGHT, (1, 2), (1, h - 3))
-    pygame.draw.line(surface, PANEL_DARK, (2, h - 2), (w - 3, h - 2))
-    pygame.draw.line(surface, PANEL_DARK, (w - 2, 2), (w - 2, h - 3))
+    pygame.draw.rect(surface, fill, (1, 1, w - 2, h - 2))
+    pygame.draw.line(surface, light, (2, 1), (w - 3, 1))
+    pygame.draw.line(surface, light, (1, 2), (1, h - 3))
+    pygame.draw.line(surface, dark, (2, h - 2), (w - 3, h - 2))
+    pygame.draw.line(surface, dark, (w - 2, 2), (w - 2, h - 3))
+
+
+def draw_panel_box(surface, rect, scale=HUD_SCALE):
+    small_w = max(8, rect.width // scale)
+    small_h = max(8, rect.height // scale)
+    small = pygame.Surface((small_w, small_h), pygame.SRCALPHA)
+    draw_panel(small, small_w, small_h)
+    surface.blit(pygame.transform.scale(small, rect.size), rect.topleft)
 
 
 def draw_health_bar(surface, x, y, health_ratio):
@@ -83,7 +91,6 @@ def draw_health_bar(surface, x, y, health_ratio):
         color = (216, 60, 50)
         shine = (255, 130, 110)
 
-    # round up so 1 hp still shows one block
     filled = int(health_ratio * segments + 0.99)
 
     pygame.draw.rect(
@@ -98,7 +105,7 @@ def draw_health_bar(surface, x, y, health_ratio):
             pygame.draw.rect(surface, EMPTY_SEG, (seg_x, y, seg_w, seg_h))
 
 
-def draw_hud(surface, player, level, score):
+def draw_hud(surface, player, level, total_levels, score, enemies_left=0):
     if player is None:
         return
 
@@ -112,22 +119,26 @@ def draw_hud(surface, player, level, score):
     bullet_icon = load_image("img", "icons", "bullet.png")
     bullet_rect = bullet_icon.get_rect(center=(10, 25))
     hud.blit(bullet_icon, bullet_rect)
-    draw_text(hud, str(player.ammo), bullet_rect.right + 3, 25, TEXT_COLOR)
+    ammo_text = "INF" if player.infinite_ammo else str(player.ammo)
+    draw_text(hud, ammo_text, bullet_rect.right + 3, 25, TEXT_COLOR)
 
     grenade_icon = load_image("img", "icons", "grenade.png")
     grenade_rect = grenade_icon.get_rect(center=(54, 25))
     hud.blit(grenade_icon, grenade_rect)
-    draw_text(hud, str(player.grenades), grenade_rect.right + 3, 25, TEXT_COLOR)
+    gren_text = "INF" if player.infinite_ammo else str(player.grenades)
+    draw_text(hud, gren_text, grenade_rect.right + 3, 25, TEXT_COLOR)
 
     surface.blit(pygame.transform.scale_by(hud, HUD_SCALE), (12, 12))
 
-    # level + score panel in the top right corner
-    info = pygame.Surface((INFO_W, HUD_H), pygame.SRCALPHA)
-    draw_panel(info, INFO_W, HUD_H)
+    info = pygame.Surface((INFO_W, INFO_H), pygame.SRCALPHA)
+    draw_panel(info, INFO_W, INFO_H)
     draw_text(info, "LV", 5, 10, LABEL_COLOR)
-    draw_text(info, str(level), 24, 10, TEXT_COLOR)
-    draw_text(info, "PTS", 5, 25, LABEL_COLOR)
-    draw_text(info, str(score), 30, 25, TEXT_COLOR)
+    draw_text(info, f"{level}/{total_levels}", 26, 10, TEXT_COLOR)
+    draw_text(info, "PTS", 5, 23, LABEL_COLOR)
+    draw_text(info, str(score), 30, 23, TEXT_COLOR)
+    draw_text(info, "FOES", 5, 36, LABEL_COLOR)
+    foe_color = GREEN_COLOR if enemies_left == 0 else TEXT_COLOR
+    draw_text(info, str(enemies_left), 36, 36, foe_color)
     surface.blit(
         pygame.transform.scale_by(info, HUD_SCALE),
         (SCREEN_WIDTH - INFO_W * HUD_SCALE - 12, 12),
@@ -141,13 +152,17 @@ def draw_dim(surface, alpha=150):
 
 
 class Button:
-    def __init__(self, image, center, scale=1.0):
+    def __init__(self, image, center, hover_image=None, scale=1.0):
         if scale != 1:
             image = pygame.transform.scale_by(image, scale)
+            if hover_image is not None:
+                hover_image = pygame.transform.scale_by(hover_image, scale)
         self.image = image
-        # brighter copy for when the mouse is over it
-        self.hover_image = image.copy()
-        self.hover_image.fill((40, 40, 40), special_flags=pygame.BLEND_RGB_ADD)
+        if hover_image is None:
+            self.hover_image = image.copy()
+            self.hover_image.fill((36, 36, 36), special_flags=pygame.BLEND_RGB_ADD)
+        else:
+            self.hover_image = hover_image
         self.rect = image.get_rect(center=center)
 
     def draw(self, surface):
@@ -162,9 +177,33 @@ class Button:
         )
 
 
+def _render_pixel_button(text, width, height, fill, light, dark, text_color):
+    small_w = width // HUD_SCALE
+    small_h = height // HUD_SCALE
+    surf = pygame.Surface((small_w, small_h), pygame.SRCALPHA)
+    draw_panel(surf, small_w, small_h, fill=fill, light=light, dark=dark)
+    font = hud_font()
+    label = font.render(text, False, text_color)
+    shadow = font.render(text, False, OUTLINE)
+    rect = label.get_rect(center=(small_w // 2, small_h // 2 + 1))
+    surf.blit(shadow, (rect.x + 1, rect.y + 1))
+    surf.blit(label, rect)
+    return pygame.transform.scale_by(surf, HUD_SCALE)
+
+
+def make_menu_button(text, center, width=240, height=48, accent=False):
+    normal_text = LABEL_COLOR if accent else TEXT_COLOR
+    normal = _render_pixel_button(
+        text, width, height, PANEL, PANEL_LIGHT, PANEL_DARK, normal_text
+    )
+    hover = _render_pixel_button(
+        text, width, height, PANEL_HOVER, LABEL_COLOR, PANEL_DARK, LABEL_COLOR
+    )
+    return Button(normal, center, hover_image=hover)
+
+
 class ScreenFade:
-    """'open' slides black panels away from the middle (level start),
-    'close' drops a curtain from the top (death / level end)"""
+    """'open' slides black panels away from the middle, 'close' drops a curtain"""
 
     def __init__(self, kind, color, speed):
         self.kind = kind
@@ -172,33 +211,21 @@ class ScreenFade:
         self.speed = speed
         self.counter = 0
 
-    def draw(self, surface):
-        """returns True once the fade has finished"""
+    def update(self):
+        """returns True once the fade finishes"""
         self.counter += self.speed
+        limit = SCREEN_WIDTH // 2 if self.kind == "open" else SCREEN_HEIGHT
+        return self.counter >= limit
+
+    def draw(self, surface):
         w, h = SCREEN_WIDTH, SCREEN_HEIGHT
         if self.kind == "open":
             pygame.draw.rect(surface, self.color, (-self.counter, 0, w // 2, h))
             pygame.draw.rect(surface, self.color, (w // 2 + self.counter, 0, w, h))
             pygame.draw.rect(surface, self.color, (0, -self.counter, w, h // 2))
             pygame.draw.rect(surface, self.color, (0, h // 2 + self.counter, w, h))
-            return self.counter >= w // 2
-        pygame.draw.rect(surface, self.color, (0, 0, w, min(self.counter, h)))
-        return self.counter >= h
-
-
-def make_text_button_image(text, scale=3, min_width=0):
-    """button in the same white-frame style as start_btn.png, for labels
-    that have no image asset. min_width lines up a column of buttons"""
-    font = hud_font()
-    label = pygame.transform.scale_by(font.render(text, False, (255, 255, 255)), scale)
-    pad_x, pad_y, border = 24, 12, 5
-    w = max(label.get_width() + pad_x * 2, min_width)
-    h = label.get_height() + pad_y * 2
-    surf = pygame.Surface((w, h))
-    surf.fill((255, 255, 255))
-    pygame.draw.rect(surf, BLACK, (border, border, w - border * 2, h - border * 2))
-    surf.blit(label, label.get_rect(center=(w // 2, h // 2)))
-    return surf
+        else:
+            pygame.draw.rect(surface, self.color, (0, 0, w, min(self.counter, h)))
 
 
 # ---------- sound + display overlay ----------
@@ -208,7 +235,6 @@ TOAST_FRAMES = 90
 
 
 def draw_speaker(surface, x, y, muted, volume):
-    """tiny pixel speaker drawn in small pixels (12x9), x/y is the top left"""
     pygame.draw.rect(surface, TEXT_COLOR, (x, y + 3, 3, 4))
     pygame.draw.polygon(
         surface,
@@ -226,12 +252,8 @@ def draw_speaker(surface, x, y, muted, volume):
         pygame.draw.line(surface, TEXT_COLOR, (x + 10, y + 1), (x + 10, y + 7))
 
 
-def draw_volume_panel(surface, center, muted, volume, extra=None):
-    """speaker + segment bar + percentage in a hud style panel"""
+def draw_volume_panel(surface, center, muted, volume):
     w, h = 112, 18
-    if extra is not None:
-        w = max(w, hud_font().size(extra)[0] + 12)
-        h = 30
     panel = pygame.Surface((w, h), pygame.SRCALPHA)
     draw_panel(panel, w, h)
     draw_speaker(panel, 6, 4, muted, volume)
@@ -250,17 +272,14 @@ def draw_volume_panel(surface, center, muted, volume, extra=None):
 
     label = "MUTE" if muted else f"{round(volume * 100)}%"
     draw_text(panel, label, bar_x + VOLUME_SEGMENTS * (seg_w + 1) + 4, 9, TEXT_COLOR)
-    if extra is not None:
-        draw_text(panel, extra, 6, 22, LABEL_COLOR)
 
     big = pygame.transform.scale_by(panel, HUD_SCALE)
     surface.blit(big, big.get_rect(center=center))
 
 
 def sound_button_rect():
-    """clickable speaker in the bottom right corner of the menu / pause screen"""
     size = 44
-    return pygame.Rect(SCREEN_WIDTH - size - 12, SCREEN_HEIGHT - size - 50, size, size)
+    return pygame.Rect(SCREEN_WIDTH - size - 16, SCREEN_HEIGHT - size - 16, size, size)
 
 
 def draw_sound_button(surface, muted, volume):
@@ -277,40 +296,189 @@ def draw_sound_button(surface, muted, volume):
 # ---------- weapons ----------
 
 WEAPON_PANEL_Y = 12 + HUD_H * HUD_SCALE + 6
-LOCKED_COLOR = (96, 100, 96)
 
 
-def draw_weapon_panel(surface, slots, current, next_text):
-    """slots: list of (short name, unlocked). current: index of the gun in
-    hand. next_text: what the next unlock is, or None when all are unlocked"""
+def draw_weapon_panel(surface, slots, current, unlock_ratio=None):
+    """compact single-row weapon strip with an optional unlock progress bar"""
     font = hud_font()
     labels = [f"{i + 1} {name}" for i, (name, _) in enumerate(slots)]
-    cell_w = max(font.size(label)[0] for label in labels) + 8
+    cell_w = max(font.size(label)[0] for label in labels) + 10
     w = cell_w * len(slots) + 6
-    h = 30
+    h = 22 if unlock_ratio is None else 25
     panel = pygame.Surface((w, h), pygame.SRCALPHA)
     draw_panel(panel, w, h)
+
     for i, (label, (_, unlocked)) in enumerate(zip(labels, slots)):
         x = 3 + i * cell_w
         if i == current:
-            pygame.draw.rect(panel, OUTLINE, (x, 3, cell_w - 2, 12))
-            pygame.draw.rect(panel, LABEL_COLOR, (x, 3, cell_w - 2, 12), 1)
+            pygame.draw.rect(panel, OUTLINE, (x, 3, cell_w - 2, 14))
+            pygame.draw.rect(panel, LABEL_COLOR, (x, 3, cell_w - 2, 14), 1)
         color = (
             LABEL_COLOR if i == current else TEXT_COLOR if unlocked else LOCKED_COLOR
         )
-        draw_text(panel, label, x + 4, 9, color)
-    footer = next_text or "ALL WEAPONS UNLOCKED"
-    draw_text(panel, footer, 6, 22, LABEL_COLOR if next_text else TEXT_COLOR)
+        draw_text(panel, label, x + 4, 10, color)
+
+    if unlock_ratio is not None:
+        bar_w = w - 10
+        fill_w = int(bar_w * max(0.0, min(1.0, unlock_ratio)))
+        pygame.draw.rect(panel, EMPTY_SEG, (5, 20, bar_w, 2))
+        if fill_w > 0:
+            pygame.draw.rect(panel, LABEL_COLOR, (5, 20, fill_w, 2))
+
     surface.blit(pygame.transform.scale_by(panel, HUD_SCALE), (12, WEAPON_PANEL_Y))
 
 
 def draw_banner(surface, title, subtitle, frames_left):
-    """big message across the top of the screen (new weapon, night mode).
-    fades out over its last 30 frames"""
-    banner = pygame.Surface((SCREEN_WIDTH, 120), pygame.SRCALPHA)
-    pygame.draw.rect(banner, (0, 0, 0, 150), (0, 18, SCREEN_WIDTH, 84))
-    draw_big_text(banner, title, (SCREEN_WIDTH // 2, 48), 3, LABEL_COLOR)
+    font = hud_font()
+    title_w = font.size(title)[0] * 3
+    sub_w = font.size(subtitle)[0] * 2 if subtitle else 0
+    box_w = max(320, max(title_w, sub_w) + 64)
+    box_h = 84 if subtitle else 58
+
+    banner = pygame.Surface((box_w, box_h), pygame.SRCALPHA)
+    draw_panel_box(banner, pygame.Rect(0, 0, box_w, box_h))
     if subtitle:
-        draw_big_text(banner, subtitle, (SCREEN_WIDTH // 2, 82), 2)
+        draw_big_text(banner, title, (box_w // 2, 28), 3, LABEL_COLOR)
+        draw_big_text(banner, subtitle, (box_w // 2, 60), 2, TEXT_COLOR)
+    else:
+        draw_big_text(banner, title, (box_w // 2, box_h // 2 + 1), 3, LABEL_COLOR)
     banner.set_alpha(min(255, frames_left * 255 // 30))
-    surface.blit(banner, (0, 150))
+    surface.blit(banner, banner.get_rect(center=(SCREEN_WIDTH // 2, 196)))
+
+
+# ---------- controls overlay ----------
+
+CONTROL_BINDINGS = (
+    ("MOVE", "A / D  OR  ARROWS"),
+    ("JUMP", "W / UP / SPACE"),
+    ("SHOOT", "F / X / LEFT CLICK"),
+    ("GRENADE", "Q / G"),
+    ("WEAPONS", "1-4 / E / WHEEL"),
+    ("PAUSE", "ESC / P"),
+    ("NIGHT MODE", "N"),
+    ("SOUND", "M MUTE   -/+ VOL"),
+    ("FULLSCREEN", "F11 / ALT+ENTER"),
+)
+
+
+class ControlsOverlay:
+    def __init__(self):
+        self.back_button = make_menu_button("BACK", (SCREEN_WIDTH // 2, 540), width=200)
+
+    def handle_event(self, event):
+        if self.back_button.clicked(event):
+            return "back"
+        if event.type == pygame.KEYDOWN and event.key in (
+            pygame.K_ESCAPE,
+            pygame.K_BACKSPACE,
+            pygame.K_c,
+            pygame.K_RETURN,
+        ):
+            return "back"
+        return None
+
+    def draw(self, screen):
+        draw_dim(screen, 180)
+        cx = SCREEN_WIDTH // 2
+        box = pygame.Rect(0, 0, 620, 490)
+        box.center = (cx, 326)
+        draw_panel_box(screen, box)
+        draw_big_text(screen, "CONTROLS", (cx, 120), 4, LABEL_COLOR)
+
+        start_y = 178
+        gap = 34
+        for i, (action, keys) in enumerate(CONTROL_BINDINGS):
+            y = start_y + i * gap
+            draw_big_text(screen, action, (cx - 250, y), 2, LABEL_COLOR, anchor="midleft")
+            draw_big_text(screen, keys, (cx + 250, y), 2, TEXT_COLOR, anchor="midright")
+
+        self.back_button.draw(screen)
+
+
+# ---------- level select ----------
+
+
+class LevelSelectMenu:
+    def __init__(self, total_levels, max_unlocked):
+        self.total_levels = total_levels
+        self.max_unlocked = max_unlocked
+        self.selected = min(max_unlocked, total_levels) - 1
+        self.back_button = make_menu_button("BACK", (SCREEN_WIDTH // 2, 558), width=200)
+
+    def row_rect(self, index):
+        cx = SCREEN_WIDTH // 2
+        y = 186 + index * 46
+        return pygame.Rect(cx - 240, y - 19, 480, 38)
+
+    def handle_event(self, event):
+        if self.back_button.clicked(event):
+            return ("back", None)
+        if event.type == pygame.KEYDOWN:
+            if event.key in (pygame.K_ESCAPE, pygame.K_BACKSPACE):
+                return ("back", None)
+            if event.key in (pygame.K_UP, pygame.K_w):
+                self.selected = (self.selected - 1) % self.total_levels
+            elif event.key in (pygame.K_DOWN, pygame.K_s):
+                self.selected = (self.selected + 1) % self.total_levels
+            elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
+                lv = self.selected + 1
+                if lv <= self.max_unlocked:
+                    return ("play", lv)
+        elif event.type == pygame.MOUSEMOTION:
+            for i in range(self.total_levels):
+                if self.row_rect(i).collidepoint(event.pos):
+                    self.selected = i
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            for i in range(self.total_levels):
+                if self.row_rect(i).collidepoint(event.pos):
+                    self.selected = i
+                    lv = i + 1
+                    if lv <= self.max_unlocked:
+                        return ("play", lv)
+        return (None, None)
+
+    def draw(self, screen):
+        draw_dim(screen, 180)
+        cx = SCREEN_WIDTH // 2
+        box = pygame.Rect(0, 0, 560, 520)
+        box.center = (cx, 336)
+        draw_panel_box(screen, box)
+        draw_big_text(screen, "SELECT LEVEL", (cx, 120), 4, LABEL_COLOR)
+
+        for i in range(self.total_levels):
+            lv = i + 1
+            unlocked = lv <= self.max_unlocked
+            rect = self.row_rect(i)
+            if i == self.selected:
+                shade = pygame.Surface(rect.size, pygame.SRCALPHA)
+                shade.fill((255, 236, 190, 28 if unlocked else 12))
+                screen.blit(shade, rect)
+
+            name = LEVEL_NAMES.get(lv, f"MISSION {lv}")
+            left_color = LABEL_COLOR if (i == self.selected and unlocked) else (
+                TEXT_COLOR if unlocked else LOCKED_COLOR
+            )
+            draw_big_text(
+                screen,
+                f"{lv}. {name}",
+                (rect.left + 18, rect.centery),
+                2,
+                left_color,
+                anchor="midleft",
+            )
+            status = "PLAY" if (i == self.selected and unlocked) else (
+                "OPEN" if unlocked else "LOCKED"
+            )
+            status_color = LABEL_COLOR if status == "PLAY" else (
+                GREEN_COLOR if unlocked else LOCKED_COLOR
+            )
+            draw_big_text(
+                screen,
+                status,
+                (rect.right - 18, rect.centery),
+                2,
+                status_color,
+                anchor="midright",
+            )
+
+        self.back_button.draw(screen)

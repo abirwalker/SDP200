@@ -1,14 +1,8 @@
-"""options screen: resolution, window / fullscreen, volume and mute.
-
-works with the keyboard (up/down pick a row, left/right change it) and the
-mouse (click the arrows, or the value to flip on/off settings).
-"""
-
 import pygame
 
 from src.assets import VOLUME_STEP, change_volume, get_volume, is_muted, toggle_mute
 from src.display import desktop_size, step_resolution
-from src.settings import SCREEN_HEIGHT, SCREEN_WIDTH
+from src.settings import SCREEN_WIDTH
 from src.ui import (
     EMPTY_SEG,
     LABEL_COLOR,
@@ -16,18 +10,18 @@ from src.ui import (
     TEXT_COLOR,
     draw_big_text,
     draw_dim,
+    draw_panel_box,
 )
 
 ROWS = ["RESOLUTION", "DISPLAY", "VOLUME", "SOUND", "NIGHT MODE", "BACK"]
 RESOLUTION, DISPLAY, VOLUME, SOUND, NIGHT, BACK = range(len(ROWS))
-# rows that flip between two values with enter / click
 TOGGLE_ROWS = (DISPLAY, SOUND, NIGHT)
 
-FIRST_ROW_Y = 200
-ROW_GAP = 58
-LABEL_X = SCREEN_WIDTH // 2 - 320
-VALUE_X = SCREEN_WIDTH // 2 + 140
-ARROW_OFFSET = 170
+FIRST_ROW_Y = 204
+ROW_GAP = 54
+LABEL_X = SCREEN_WIDTH // 2 - 270
+VALUE_X = SCREEN_WIDTH // 2 + 130
+ARROW_OFFSET = 148
 ARROW_SIZE = 40
 DISABLED = (120, 120, 110)
 
@@ -44,7 +38,7 @@ def row_y(row):
 
 def row_rect(row):
     return pygame.Rect(
-        LABEL_X - 30, row_y(row) - 26, SCREEN_WIDTH - 2 * (LABEL_X - 30), 52
+        LABEL_X - 24, row_y(row) - 24, SCREEN_WIDTH - 2 * (LABEL_X - 24), 48
     )
 
 
@@ -57,11 +51,8 @@ def arrow_rect(row, step):
 
 class OptionsMenu:
     def __init__(self, game):
-        # the game owns the window settings, the menu just edits them
         self.game = game
         self.selected = RESOLUTION
-
-    # ---------- changing values ----------
 
     def resolution_locked(self):
         return self.game.fullscreen
@@ -82,10 +73,7 @@ class OptionsMenu:
         elif row == NIGHT:
             game.toggle_night()
 
-    # ---------- input ----------
-
     def handle_event(self, event):
-        """returns 'back' when the player leaves the screen"""
         if event.type == pygame.KEYDOWN:
             key = event.key
             if key in (pygame.K_ESCAPE, pygame.K_o, pygame.K_BACKSPACE):
@@ -124,8 +112,6 @@ class OptionsMenu:
                     self.change(row, 1)
         return None
 
-    # ---------- drawing ----------
-
     def value_text(self, row):
         game = self.game
         if row == RESOLUTION:
@@ -163,9 +149,12 @@ class OptionsMenu:
             )
 
     def draw(self, screen):
-        draw_dim(screen, 170)
+        draw_dim(screen, 175)
         cx = SCREEN_WIDTH // 2
-        draw_big_text(screen, "OPTIONS", (cx, 120), 5)
+        box = pygame.Rect(0, 0, 660, 444)
+        box.center = (cx, 314)
+        draw_panel_box(screen, box)
+        draw_big_text(screen, "OPTIONS", (cx, 134), 4, LABEL_COLOR)
 
         for row, name in enumerate(ROWS):
             y = row_y(row)
@@ -201,15 +190,3 @@ class OptionsMenu:
                     3,
                     DISABLED if locked else TEXT_COLOR,
                 )
-
-        if self.resolution_locked():
-            hint = "FULLSCREEN USES YOUR MONITOR RESOLUTION"
-        else:
-            hint = "RESOLUTION SETS THE WINDOW SIZE"
-        draw_big_text(screen, hint, (cx, SCREEN_HEIGHT - 62), 2, LABEL_COLOR)
-        draw_big_text(
-            screen,
-            "UP/DOWN SELECT   LEFT/RIGHT CHANGE   ESC BACK",
-            (cx, SCREEN_HEIGHT - 30),
-            2,
-        )

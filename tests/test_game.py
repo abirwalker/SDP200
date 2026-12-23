@@ -66,7 +66,7 @@ class TestIronVanguard(unittest.TestCase):
             self.assertIsNotNone(self.game.world.checkpoint, f"Level {lv} missing checkpoint")
 
     def test_enemy_does_not_vibrate_on_narrow_perch(self):
-        # Level 1 has an enemy on a 1-tile-wide crate at col 41; verify calm lookout
+        # Patrol direction should not oscillate rapidly around obstacles.
         self.game.start_level(1)
         self.game.fade = None
         enemies = list(self.game.enemy_group)
@@ -79,6 +79,28 @@ class TestIronVanguard(unittest.TestCase):
                     flips[i] += 1
                     last_dir[i] = e.direction
         self.assertLessEqual(max(flips), 15)
+
+    def test_no_enemy_spawns_on_crates(self):
+        for level in range(1, 8):
+            data = load_level_data(level)
+            for row in range(ROWS - 1):
+                for col in range(COLS):
+                    if data[row][col] == 16:
+                        self.assertNotEqual(data[row + 1][col], 12,
+                                            f"Level {level}: enemy on crate at {col},{row}")
+        data = load_level_data(1)
+        self.assertEqual(data[8][41], 12)  # keep the crate itself
+        self.assertEqual(data[8][43], 16)
+        self.game.start_level(1)
+        enemy = next(e for e in self.game.enemy_group
+                     if e.rect.centerx == 43 * TILE_SIZE + TILE_SIZE // 2)
+        start_x = enemy.rect.centerx
+        positions = {start_x}
+        for _ in range(180):
+            self.game.update_enemies()
+            positions.add(enemy.rect.centerx)
+        self.assertTrue(enemy.is_alive)
+        self.assertGreater(max(positions) - min(positions), 15)
 
     def test_checkpoint_activation_and_respawn(self):
         cp = self.game.world.checkpoint

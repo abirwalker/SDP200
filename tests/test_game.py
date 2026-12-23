@@ -294,7 +294,7 @@ class TestIronVanguard(unittest.TestCase):
         self.assertIsNotNone(early.update(0, g.player))
         self.assertEqual(g.player.health, 75)
 
-    def test_checkpoint_rollback_preserves_earned_progress(self):
+    def test_checkpoint_retry_preserves_earned_progress(self):
         g = self.game
         g.score = 1000
         g.kills = 10
@@ -303,14 +303,14 @@ class TestIronVanguard(unittest.TestCase):
         g.player.rect.center = g.world.checkpoint.rect.center
         g.check_checkpoint()
         self.assertTrue(g.checkpoint_reached)
-        expected = g.progress_snapshot()
         g.score = 3000
         g.kills = 30
         g.check_unlocks()
         g.select_weapon(3)
+        expected = g.progress_snapshot()
         g.respawn_checkpoint()
         self.assertEqual(g.progress_snapshot(), expected)
-        self.assertEqual(g.player.weapon, WEAPONS[1])
+        self.assertEqual(g.player.weapon, WEAPONS[3])
 
     def test_admin_without_powers_does_not_update_best(self):
         g = self.game
@@ -360,6 +360,44 @@ class TestIronVanguard(unittest.TestCase):
         g.check_checkpoint()
         g.respawn_checkpoint()
         self.assertNotIn(spawn_id, [enemy.spawn_id for enemy in g.enemy_group])
+
+    def test_checkpoint_retries_keep_post_checkpoint_kills_without_duplicates(self):
+        g = self.game
+        # Exercise every map, including repeated deaths and a kill immediately
+        # before retry (before the regular enemy-update pass).
+        for level in range(1, 8):
+            with self.subTest(level=level):
+                g.new_run(start_level=level)
+                cp = g.world.checkpoint
+                ahead = [e for e in g.enemy_group if e.rect.centerx > cp.world_x + 100]
+                self.assertGreaterEqual(len(ahead), 2)
+                pre = next(e for e in g.enemy_group if e.rect.centerx < cp.world_x)
+                pre.take_damage(1000)
+                g.update_enemies()
+                g.player.rect.center = cp.rect.center
+                g.check_checkpoint()
+                defeated = {pre.spawn_id}
+                for enemy in ahead[:2]:
+                    defeated.add(enemy.spawn_id)
+                    # Get the current sprite after a retry, not the old object.
+                    current = next(e for e in g.enemy_group if e.spawn_id == enemy.spawn_id)
+                    current.take_damage(1000)
+                    g.state = "game_over"
+                    g.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN, mod=0))
+                    self.assertEqual(g.defeated, defeated)
+                    self.assertTrue(defeated.isdisjoint(e.spawn_id for e in g.enemy_group))
+                    self.assertEqual(g.kills, len(defeated))
+                    self.assertEqual(g.score, len(defeated) * KILL_SCORE)
+                    self.assertTrue(g.checkpoint_reached)
+                    self.assertTrue(g.player.is_alive)
+                    g.restart_level()
+                    self.assertEqual(g.defeated, defeated)
+                    self.assertEqual(g.kills, len(defeated))
+                # A truly new run resets the mission and restores the enemies.
+                g.new_run(start_level=level)
+                self.assertEqual(g.defeated, set())
+                self.assertEqual(g.score, 0)
+                self.assertTrue(defeated.issubset(e.spawn_id for e in g.enemy_group))
 
     def test_menu_keyboard_navigation_and_overlays(self):
         self.game.state = "menu"

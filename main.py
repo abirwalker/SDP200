@@ -231,14 +231,14 @@ class Game:
         return count
 
     def start_level(self, level, carry=None, use_checkpoint=False):
+        # Retrying a checkpoint keeps every defeated enemy from this mission.
+        defeated = self.defeated.copy() if use_checkpoint else set()
         self.level = level
         self.level_start_progress = self.progress_snapshot()
         self.level_start_carry = carry
         if not use_checkpoint:
             self.checkpoint_reached = False
             self.checkpoint_carry = None
-            self.checkpoint_progress = None
-            self.checkpoint_defeated = set()
 
         self.world = World()
         data = load_level_data(level)
@@ -246,11 +246,10 @@ class Game:
             data
         )
         # The CSV scan order is stable, even when an enemy sprite later disappears.
-        self.defeated = set()
+        self.defeated = defeated
         for index, enemy in enumerate(self.enemy_group):
             enemy.spawn_id = index
         if use_checkpoint:
-            self.defeated = self.checkpoint_defeated.copy()
             for enemy in list(self.enemy_group):
                 if enemy.spawn_id in self.defeated:
                     enemy.kill()
@@ -317,10 +316,15 @@ class Game:
         return self.score, self.kills, self.unlocked, self.weapon_index
 
     def restart_level(self):
-        """Restore the progress at the last safe point before rebuilding the level."""
+        """Keep earned progress at a checkpoint; otherwise reset the mission."""
         use_checkpoint = self.checkpoint_reached
-        snapshot = self.checkpoint_progress if use_checkpoint else self.level_start_progress
-        self.score, self.kills, self.unlocked, self.weapon_index = snapshot
+        if use_checkpoint:
+            # Include a kill from the most recent combat frame before retrying.
+            for enemy in self.enemy_group:
+                self.record_enemy_defeat(enemy)
+            self.check_unlocks()
+        else:
+            self.score, self.kills, self.unlocked, self.weapon_index = self.level_start_progress
         # Preserve the original level-start snapshot for future restarts.
         level_start_progress = self.level_start_progress
         self.start_level(self.level, self.level_start_carry, use_checkpoint=use_checkpoint)
@@ -805,15 +809,7 @@ class Game:
             if fell_off:
                 enemy.is_alive = False
 
-            if not enemy.is_alive and not enemy.counted:
-                enemy.counted = True
-                self.defeated.add(enemy.spawn_id)
-                self.kills += 1
-                self.score += KILL_SCORE
-                if enemy.rect and not fell_off:
-                    self.spawn_popup(
-                        enemy.rect.centerx, enemy.rect.top - 8, f"+{KILL_SCORE}", LABEL_COLOR
-                    )
+            self.record_enemy_defeat(enemy, fell_off)
 
             if fell_off:
                 enemy.kill()
@@ -821,6 +817,18 @@ class Game:
             if not enemy.is_alive and not enemy.drowning:
                 enemy.update_action(3)
                 enemy.fall(self.world.obstacle_list)
+
+    def record_enemy_defeat(self, enemy, fell_off=False):
+        if enemy.is_alive or enemy.counted:
+            return
+        enemy.counted = True
+        self.defeated.add(enemy.spawn_id)
+        self.kills += 1
+        self.score += KILL_SCORE
+        if enemy.rect and not fell_off:
+            self.spawn_popup(
+                enemy.rect.centerx, enemy.rect.top - 8, f"+{KILL_SCORE}", LABEL_COLOR
+            )
 
     def update_bullets(self):
         self.bullet_group.update(self.screen_scroll)
@@ -875,8 +883,6 @@ class Game:
             if cp.activate():
                 self.checkpoint_reached = True
                 self.checkpoint_carry = (player.ammo, player.grenades)
-                self.checkpoint_progress = self.progress_snapshot()
-                self.checkpoint_defeated = self.defeated.copy()
                 self.spawn_popup(cp.rect.centerx, cp.rect.top - 12, "CHECKPOINT", GREEN_COLOR)
                 self.show_banner("CHECKPOINT REACHED", None, frames=90)
 
@@ -917,6 +923,8 @@ class Game:
         if self.shake > 0:
             self.shake -= 1
 
+        for enemy in self.enemy_group:
+            self.record_enemy_defeat(enemy)
         self.check_unlocks()
 
         if self.state != "playing":

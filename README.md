@@ -6,7 +6,7 @@ Run, jump, and fight through 7 handcrafted missions — *Outpost*, *Bridge*, *Ca
 
 ## Features
 
-- **Mid-level checkpoints**: Every mission includes an automatic midpoint checkpoint flag — cross its position, even while jumping, to respawn there on death with full health and fair ammo. Retries restore the score, kills, and weapon unlocks at the checkpoint or level start, instead of awarding points again for the same section.
+- **Mid-level checkpoints**: Every mission includes an automatic midpoint checkpoint flag — cross its position, even while jumping, to respawn there on death with full health and fair ammo. Once the checkpoint is reached, retries keep defeated enemies dead and preserve earned score, kills, and weapon unlocks. Retrying before the checkpoint resets the current mission to its starting progress.
 - **Quick retry and route progress**: Retry the current mission after failure without returning to Level 1; the HUD shows how far you have travelled toward the exit. Losing window focus pauses an active mission automatically.
 - **7-level campaign with Level Select**: Beat missions to unlock them permanently and replay any unlocked mission from the **LEVELS** menu.
 - **4 unlockable weapons**: Start with the Rifle and unlock the SMG (1,000 pts), Shotgun (2,000 pts), and Rocket Launcher (3,000 pts) during a run, each awarding +20 bonus ammo.

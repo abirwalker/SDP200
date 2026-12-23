@@ -261,6 +261,35 @@ class TestIronVanguard(unittest.TestCase):
         self.assertEqual(g.state, "paused")
         self.assertFalse(g.moving_right or g.shoot)
 
+    def test_retry_without_checkpoint_stays_on_current_level(self):
+        g = self.game
+        g.new_run(start_level=3)
+        g.score = 800
+        g.state = "game_over"
+        g.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN, mod=0))
+        self.assertEqual(g.state, "playing")
+        self.assertEqual(g.level, 3)
+        self.assertEqual(g.score, 0)
+
+    def test_mission_progress_uses_world_position(self):
+        g = self.game
+        self.assertEqual(g.mission_progress(), 0)
+        g.bg_scroll = (g.mission_exit_x - g.mission_start_x) // 2
+        self.assertIn(g.mission_progress(), (49, 50))
+        g.bg_scroll = 100000
+        self.assertEqual(g.mission_progress(), 100)
+
+    def test_checkpoint_does_not_respawn_defeated_enemy(self):
+        g = self.game
+        enemy = list(g.enemy_group)[-1]
+        spawn_id = enemy.spawn_id
+        enemy.take_damage(1000)
+        g.update_enemies()
+        g.player.rect.center = g.world.checkpoint.rect.center
+        g.check_checkpoint()
+        g.respawn_checkpoint()
+        self.assertNotIn(spawn_id, [enemy.spawn_id for enemy in g.enemy_group])
+
     def test_menu_keyboard_navigation_and_overlays(self):
         self.game.state = "menu"
         self.game.menu_index = 0

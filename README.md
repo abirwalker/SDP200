@@ -6,7 +6,8 @@ Run, jump, and fight through 7 handcrafted missions — *Outpost*, *Bridge*, *Ca
 
 ## Features
 
-- **Mid-level checkpoints**: Every mission includes an automatic midpoint checkpoint flag — reach it to respawn there on death with full health and fair ammo.
+- **Mid-level checkpoints**: Every mission includes an automatic midpoint checkpoint flag — reach it to respawn there on death with full health and fair ammo. Retries restore the score, kills, and weapon unlocks at the checkpoint or level start, instead of awarding points again for the same section.
+- **Quick retry and route progress**: Retry the current mission after failure without returning to Level 1; the HUD shows how far you have travelled toward the exit. Losing window focus pauses an active mission automatically.
 - **7-level campaign with Level Select**: Beat missions to unlock them permanently and replay any unlocked mission from the **LEVELS** menu.
 - **4 unlockable weapons**: Start with the Rifle and unlock the SMG (1,000 pts), Shotgun (2,000 pts), and Rocket Launcher (3,000 pts) during a run, each awarding +20 bonus ammo.
 - **Responsive platforming**: Coyote time, jump buffering, crisp wall snapping, and bouncing spinning grenades with screen shake and explosions.
@@ -14,7 +15,7 @@ Run, jump, and fight through 7 handcrafted missions — *Outpost*, *Bridge*, *Ca
 - **Night mode**: Toggle a starlit night sky with a moon and dynamic lighting around the player and explosions (`N` or Options).
 - **Clean pixel-art UI**: Cohesive 2x pixel-art HUD, compact weapon bar with unlock progress, floating combat/pickup popups, mission banners, Pause menu with Restart Level, and dedicated Controls & Options overlays.
 - **16:9 widescreen scaling**: Renders internally at `1138×640` and scales cleanly to 720p, 1080p, 1440p, and 4K in windowed or fullscreen mode.
-- **Admin mode**: Hidden password-protected mode (`Ctrl + Shift + A` on the Main Menu) with Immortal Mode, Unlimited Ammo, Fly, and unrestricted Level Select (admin runs do not count toward high scores).
+- **Admin mode**: Hidden password-protected mode (`Ctrl + Shift + A` on the Main Menu) with Immortal Mode, Unlimited Ammo, Fly, and unrestricted Level Select (any admin run, even without powers, does not count toward high scores or campaign unlocks).
 
 ## Requirements
 

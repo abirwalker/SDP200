@@ -11,7 +11,7 @@ HUD_SCALE = 2
 HUD_W = 96
 HUD_H = 36
 INFO_W = 92
-INFO_H = 46
+INFO_H = 59
 
 OUTLINE = (8, 10, 12)
 PANEL = (34, 44, 48)
@@ -117,7 +117,7 @@ def draw_health_bar(surface, x, y, health_ratio):
             pygame.draw.rect(surface, EMPTY_SEG, (seg_x, y, seg_w, seg_h))
 
 
-def draw_hud(surface, player, level, total_levels, score, enemies_left=0):
+def draw_hud(surface, player, level, total_levels, score, enemies_left=0, progress=0):
     if player is None:
         return
 
@@ -151,6 +151,8 @@ def draw_hud(surface, player, level, total_levels, score, enemies_left=0):
     draw_text(info, "FOES", 5, 36, LABEL_COLOR)
     foe_color = GREEN_COLOR if enemies_left == 0 else TEXT_COLOR
     draw_text(info, str(enemies_left), 36, 36, foe_color)
+    draw_text(info, "ROUTE", 5, 49, LABEL_COLOR)
+    draw_text(info, f"{progress}%", 42, 49, TEXT_COLOR)
     surface.blit(
         pygame.transform.scale_by(info, HUD_SCALE),
         (SCREEN_WIDTH - INFO_W * HUD_SCALE - 12, 12),

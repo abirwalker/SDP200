@@ -172,6 +172,7 @@ class Game:
         self.pause_index = 0
 
         self.checkpoint_button = make_menu_button("CHECKPOINT", (cx, 384), width=276, accent=True)
+        self.retry_button = make_menu_button("RETRY LEVEL", (cx, 384), width=276, accent=True)
         self.restart_button = make_menu_button("PLAY AGAIN", (cx, 448), width=276)
         self.results_menu_button = make_menu_button("MAIN MENU", (cx, 512), width=276)
 
@@ -267,6 +268,8 @@ class Game:
 
         self.bg_scroll = 0
         self.screen_scroll = 0
+        self.mission_start_x = self.player.rect.centerx if self.player else 0
+        self.mission_exit_x = self.world.exit_list[0][1].centerx if self.world.exit_list else self.mission_start_x + 1
 
         # respawn cleanly at the mid-level checkpoint with camera centered on it
         if use_checkpoint and self.world.checkpoint is not None and self.player is not None:
@@ -580,20 +583,21 @@ class Game:
                 self.state = self.overlay_return
 
         elif self.state in ("game_over", "victory"):
-            can_cp = self.state == "game_over" and self.checkpoint_reached
-            if can_cp and (
-                self.checkpoint_button.clicked(event)
+            can_retry = self.state == "game_over"
+            retry = self.checkpoint_button if self.checkpoint_reached else self.retry_button
+            if can_retry and (
+                retry.clicked(event)
                 or (
                     event.type == pygame.KEYDOWN
                     and event.key in (pygame.K_RETURN, pygame.K_KP_ENTER)
                 )
             ):
-                self.respawn_checkpoint()
+                self.restart_level()
             elif self.restart_button.clicked(event) or (
                 event.type == pygame.KEYDOWN
                 and (
                     event.key == pygame.K_r
-                    or (not can_cp and event.key in (pygame.K_RETURN, pygame.K_KP_ENTER))
+                    or (not can_retry and event.key in (pygame.K_RETURN, pygame.K_KP_ENTER))
                 )
             ):
                 self.new_run()
@@ -953,6 +957,14 @@ class Game:
 
     # ---------- drawing ----------
 
+    def mission_progress(self):
+        """Horizontal distance from spawn to exit, independent of camera scrolling."""
+        if self.player is None or self.player.rect is None:
+            return 0
+        span = max(1, self.mission_exit_x - self.mission_start_x)
+        distance = self.player.rect.centerx + self.bg_scroll - self.mission_start_x
+        return max(0, min(100, distance * 100 // span))
+
     def draw_level(self):
         canvas = self.canvas
         self.world.draw_bg(canvas, self.bg_scroll, self.night)
@@ -991,6 +1003,7 @@ class Game:
             self.total_levels,
             self.score,
             enemies_left,
+            self.mission_progress(),
         )
         if self.player is not None:
             draw_weapon_panel(
@@ -1030,8 +1043,8 @@ class Game:
 
     def draw_results(self, title, title_color):
         cx = SCREEN_WIDTH // 2
-        can_cp = self.state == "game_over" and self.checkpoint_reached
-        box = pygame.Rect(0, 0, 520, 470 if can_cp else 420)
+        can_retry = self.state == "game_over"
+        box = pygame.Rect(0, 0, 520, 470 if can_retry else 420)
         box.center = (cx, 336)
         draw_panel_box(self.screen, box)
         draw_big_text(self.screen, title, (cx, 168), 4, title_color)
@@ -1047,8 +1060,9 @@ class Game:
         else:
             best = "NEW BEST!" if self.new_best else f"BEST {self.high_score}"
         draw_big_text(self.screen, best, (cx, 314), 2, LABEL_COLOR)
-        if can_cp:
-            self.checkpoint_button.draw(self.screen)
+        if can_retry:
+            retry = self.checkpoint_button if self.checkpoint_reached else self.retry_button
+            retry.draw(self.screen)
             self.restart_button.rect.center = (cx, 448)
             self.results_menu_button.rect.center = (cx, 512)
         else:

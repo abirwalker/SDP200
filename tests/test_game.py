@@ -223,6 +223,25 @@ class TestIronVanguard(unittest.TestCase):
         self.assertEqual(self.game.progress_snapshot(), baseline)
         self.assertEqual(self.game.player.weapon, WEAPONS[0])
 
+    def test_checkpoint_activates_when_jumping_over_flag(self):
+        g = self.game
+        for level in (2, 7):
+            with self.subTest(level=level):
+                g.new_run(start_level=level)
+                cp = g.world.checkpoint
+                g.player.rect.bottom = cp.rect.top - 20
+                g.player.rect.right = cp.world_x - 1
+                g.check_checkpoint()
+                self.assertFalse(g.checkpoint_reached)
+                g.player.rect.right += 1
+                self.assertFalse(g.player.rect.colliderect(cp.rect))
+                g.check_checkpoint()
+                self.assertTrue(g.checkpoint_reached)
+                self.assertTrue(cp.active)
+                g.restart_level()
+                self.assertTrue(g.player.is_alive)
+                self.assertEqual(g.player.rect.midbottom, g.world.checkpoint.rect.midbottom)
+
     def test_checkpoint_rollback_preserves_earned_progress(self):
         g = self.game
         g.score = 1000

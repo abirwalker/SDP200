@@ -869,7 +869,8 @@ class Game:
             and player is not None
             and player.is_alive
             and player.rect is not None
-            and player.rect.colliderect(cp.rect)
+            # Crossing the flag horizontally also counts when jumping over it.
+            and player.rect.right >= cp.rect.centerx
         ):
             if cp.activate():
                 self.checkpoint_reached = True

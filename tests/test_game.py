@@ -89,11 +89,11 @@ class TestIronVanguard(unittest.TestCase):
                         self.assertNotEqual(data[row + 1][col], 12,
                                             f"Level {level}: enemy on crate at {col},{row}")
         data = load_level_data(1)
-        self.assertEqual(data[8][41], 12)  # keep the crate itself
-        self.assertEqual(data[8][43], 16)
+        self.assertEqual(data[8][43], 12)  # crate behind enemy, away from approach
+        self.assertEqual(data[8][42], 16)
         self.game.start_level(1)
         enemy = next(e for e in self.game.enemy_group
-                     if e.rect.centerx == 43 * TILE_SIZE + TILE_SIZE // 2)
+                     if e.rect.centerx == 42 * TILE_SIZE + TILE_SIZE // 2)
         start_x = enemy.rect.centerx
         positions = {start_x}
         for _ in range(180):

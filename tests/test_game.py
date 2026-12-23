@@ -1,5 +1,8 @@
 import os
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
@@ -28,6 +31,11 @@ from src.world import level_exists, load_level_data
 class TestIronVanguard(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls.temp_dir = TemporaryDirectory()
+        cls.addClassCleanup(cls.temp_dir.cleanup)
+        save_patch = patch("main.SAVE_FILE", Path(cls.temp_dir.name) / "save.json")
+        save_patch.start()
+        cls.addClassCleanup(save_patch.stop)
         cls.game = Game()
 
     @classmethod
@@ -204,6 +212,54 @@ class TestIronVanguard(unittest.TestCase):
         menu = AdminMenu({"immortal": True, "ammo": True, "fly": False, "level": 1}, 0)
         menu.change(3, 1)
         self.assertEqual(menu.settings["level"], 1)
+
+    def test_restart_rolls_back_score_and_unlocks(self):
+        baseline = self.game.progress_snapshot()
+        self.game.score = 2000
+        self.game.kills = 20
+        self.game.check_unlocks()
+        self.game.select_weapon(2)
+        self.game.restart_level()
+        self.assertEqual(self.game.progress_snapshot(), baseline)
+        self.assertEqual(self.game.player.weapon, WEAPONS[0])
+
+    def test_checkpoint_rollback_preserves_earned_progress(self):
+        g = self.game
+        g.score = 1000
+        g.kills = 10
+        g.check_unlocks()
+        g.select_weapon(1)
+        g.player.rect.center = g.world.checkpoint.rect.center
+        g.check_checkpoint()
+        self.assertTrue(g.checkpoint_reached)
+        expected = g.progress_snapshot()
+        g.score = 3000
+        g.kills = 30
+        g.check_unlocks()
+        g.select_weapon(3)
+        g.respawn_checkpoint()
+        self.assertEqual(g.progress_snapshot(), expected)
+        self.assertEqual(g.player.weapon, WEAPONS[1])
+
+    def test_admin_without_powers_does_not_update_best(self):
+        g = self.game
+        g.admin.update(logged_in=True, immortal=False, ammo=False, fly=False, level=7)
+        g.new_run()
+        self.assertTrue(g.admin_run)
+        self.assertEqual(g.level, 7)
+        best = g.high_score
+        g.score = best + 500
+        g.end_run()
+        self.assertEqual(g.high_score, best)
+
+    def test_focus_loss_pauses_and_clears_held_input(self):
+        g = self.game
+        g.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_d, mod=0))
+        g.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_f, mod=0))
+        self.assertTrue(g.moving_right and g.shoot)
+        g.handle_event(pygame.event.Event(pygame.WINDOWFOCUSLOST))
+        self.assertEqual(g.state, "paused")
+        self.assertFalse(g.moving_right or g.shoot)
 
     def test_menu_keyboard_navigation_and_overlays(self):
         self.game.state = "menu"

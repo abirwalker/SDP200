@@ -1,4 +1,5 @@
 import json
+import math
 import random
 from pathlib import Path
 
@@ -94,14 +95,15 @@ def read_size(data, key, default):
     try:
         w, h = data[key]
         return (int(w), int(h))
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError, OverflowError):
         return default
 
 
 def read_number(data, key, default):
     try:
-        return type(default)(data.get(key, default))
-    except (TypeError, ValueError):
+        value = type(default)(data.get(key, default))
+        return value if math.isfinite(value) else default
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
@@ -112,7 +114,7 @@ class Game:
         pygame.init()
 
         save = load_save()
-        self.high_score = read_number(save, "high_score", 0)
+        self.high_score = max(0, read_number(save, "high_score", 0))
         self.max_unlocked_level = max(1, read_number(save, "max_unlocked_level", 1))
         set_volume(read_number(save, "volume", 1.0), bool(save.get("muted", False)))
         self.fullscreen = bool(save.get("fullscreen", False))
@@ -209,11 +211,12 @@ class Game:
         self.kills = 0
         self.new_best = False
         admin = self.admin
-        self.admin_run = admin["logged_in"] and (
-            admin["immortal"] or admin["ammo"] or admin["fly"]
-        )
+        # Any admin run can start at an otherwise locked level.
+        self.admin_run = admin["logged_in"]
         self.weapon_index = 0
-        self.unlocked = len(WEAPONS) if self.admin_run else 1
+        self.unlocked = len(WEAPONS) if self.admin_run and any(
+            admin[key] for key in ("immortal", "ammo", "fly")
+        ) else 1
         self.banner = None
         if start_level is None:
             start_level = admin["level"] if admin["logged_in"] else 1
@@ -228,16 +231,28 @@ class Game:
 
     def start_level(self, level, carry=None, use_checkpoint=False):
         self.level = level
+        self.level_start_progress = self.progress_snapshot()
         self.level_start_carry = carry
         if not use_checkpoint:
             self.checkpoint_reached = False
             self.checkpoint_carry = None
+            self.checkpoint_progress = None
+            self.checkpoint_defeated = set()
 
         self.world = World()
         data = load_level_data(level)
         self.player, self.enemy_group, self.item_box_group = self.world.process_data(
             data
         )
+        # The CSV scan order is stable, even when an enemy sprite later disappears.
+        self.defeated = set()
+        for index, enemy in enumerate(self.enemy_group):
+            enemy.spawn_id = index
+        if use_checkpoint:
+            self.defeated = self.checkpoint_defeated.copy()
+            for enemy in list(self.enemy_group):
+                if enemy.spawn_id in self.defeated:
+                    enemy.kill()
         loadout = self.checkpoint_carry if (use_checkpoint and self.checkpoint_carry) else carry
         if loadout is not None and self.player is not None:
             ammo, grenades = loadout
@@ -295,8 +310,22 @@ class Game:
         self.fade = ScreenFade("open", BLACK, FADE_SPEED)
         self.state = "playing"
 
+    def progress_snapshot(self):
+        return self.score, self.kills, self.unlocked, self.weapon_index
+
+    def restart_level(self):
+        """Restore the progress at the last safe point before rebuilding the level."""
+        use_checkpoint = self.checkpoint_reached
+        snapshot = self.checkpoint_progress if use_checkpoint else self.level_start_progress
+        self.score, self.kills, self.unlocked, self.weapon_index = snapshot
+        # Preserve the original level-start snapshot for future restarts.
+        level_start_progress = self.level_start_progress
+        self.start_level(self.level, self.level_start_carry, use_checkpoint=use_checkpoint)
+        self.level_start_progress = level_start_progress
+        self.new_best = False
+
     def respawn_checkpoint(self):
-        self.start_level(self.level, self.level_start_carry, use_checkpoint=True)
+        self.restart_level()
 
     def clear_input(self):
         self.moving_left = False
@@ -480,9 +509,7 @@ class Game:
         if self.pause_index == 0:
             self.state = "playing"
         elif self.pause_index == 1:
-            self.start_level(
-                self.level, self.level_start_carry, use_checkpoint=self.checkpoint_reached
-            )
+            self.restart_level()
         elif self.pause_index == 2:
             self.open_options()
         elif self.pause_index == 3:
@@ -491,6 +518,12 @@ class Game:
             self.state = "menu"
 
     def handle_event(self, event):
+        if event.type == pygame.WINDOWFOCUSLOST:
+            self.clear_input()
+            if self.state == "playing" and self.player and self.player.is_alive:
+                self.pause_index = 0
+                self.state = "paused"
+            return True
         if self.handle_global_event(event):
             return True
 
@@ -611,9 +644,7 @@ class Game:
             ):
                 self.state = "playing"
             elif self.restart_level_button.clicked(event) or key == pygame.K_r:
-                self.start_level(
-                    self.level, self.level_start_carry, use_checkpoint=self.checkpoint_reached
-                )
+                self.restart_level()
             elif self.pause_options_button.clicked(event) or key == pygame.K_o:
                 self.open_options()
             elif self.pause_controls_button.clicked(event) or key == pygame.K_c:
@@ -772,6 +803,7 @@ class Game:
 
             if not enemy.is_alive and not enemy.counted:
                 enemy.counted = True
+                self.defeated.add(enemy.spawn_id)
                 self.kills += 1
                 self.score += KILL_SCORE
                 if enemy.rect and not fell_off:
@@ -838,6 +870,8 @@ class Game:
             if cp.activate():
                 self.checkpoint_reached = True
                 self.checkpoint_carry = (player.ammo, player.grenades)
+                self.checkpoint_progress = self.progress_snapshot()
+                self.checkpoint_defeated = self.defeated.copy()
                 self.spawn_popup(cp.rect.centerx, cp.rect.top - 12, "CHECKPOINT", GREEN_COLOR)
                 self.show_banner("CHECKPOINT REACHED", None, frames=90)
 
@@ -977,7 +1011,7 @@ class Game:
             ]
             draw_big_text(
                 self.screen,
-                "ADMIN  " + " + ".join(powers),
+                "ADMIN  " + (" + ".join(powers) if powers else "PRACTICE"),
                 (SCREEN_WIDTH // 2, 26),
                 2,
                 LABEL_COLOR,

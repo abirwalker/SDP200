@@ -20,6 +20,7 @@ from src.settings import (
     HEALTH_BOX_AMOUNT,
     KILL_SCORE,
     LEVEL_SCORE,
+    PLAYER_HURT_FRAMES,
     ROWS,
     TILE_SIZE,
     TILE_TYPES,
@@ -241,6 +242,23 @@ class TestIronVanguard(unittest.TestCase):
                 g.restart_level()
                 self.assertTrue(g.player.is_alive)
                 self.assertEqual(g.player.rect.midbottom, g.world.checkpoint.rect.midbottom)
+
+    def test_player_damage_has_recovery_window(self):
+        p = self.game.player
+        p.take_damage(10)
+        p.take_damage(10)
+        p.take_damage(10)
+        self.assertEqual(p.health, 90)
+        for _ in range(PLAYER_HURT_FRAMES):
+            p.update()
+        p.take_damage(10)
+        self.assertEqual(p.health, 80)
+
+    def test_enemies_do_not_get_player_damage_recovery(self):
+        enemy = next(iter(self.game.enemy_group))
+        enemy.take_damage(25)
+        enemy.take_damage(25)
+        self.assertEqual(enemy.health, 50)
 
     def test_checkpoint_rollback_preserves_earned_progress(self):
         g = self.game

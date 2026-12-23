@@ -28,7 +28,7 @@
 - **`src/assets.py`**: Uses `functools.cache` to load images, animations, and audio once from `shooter_assets/`. Gracefully degrades when no audio device is present.
 - **`src/display.py`**: Uses `pygame.SCALED` so all logic and mouse coordinates stay fixed at `1138×640` while scaling cleanly to any 16:9 desktop resolution.
 - **`src/world.py`**: Reads `16×150` CSV maps, constructs tile groups (`obstacle_list`, `water_list`, `decoration_list`, `exit_list`), handles horizontal camera scroll, and renders 4-layer modulo-tiled parallax backgrounds.
-- **`src/entities.py`**: `Soldier` sprite shared by the player and enemies. Handles movement, wall-edge snapping, coyote time (`COYOTE_FRAMES`), jump buffering (`JUMP_BUFFER_FRAMES`), frame-based animations, damage flashes, and weapon firing.
+- **`src/entities.py`**: `Soldier` sprite shared by the player and enemies. Handles movement, wall-edge snapping, coyote time (`COYOTE_FRAMES`), jump buffering (`JUMP_BUFFER_FRAMES`), frame-based animations, damage flashes, a player-only 18-frame damage recovery window, and weapon firing.
 - **`src/behavior.py`**: Enemy patrol logic with ledge/wall turnarounds and raycast (`clipline`) line-of-sight checks against obstacles so enemies cannot see through cover or behind themselves.
 - **`src/items.py`**:
   - `Bullet`: Swept horizontal `hitbox` prevents fast projectiles from tunneling through walls or targets.

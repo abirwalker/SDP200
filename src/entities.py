@@ -262,6 +262,9 @@ class Soldier(pygame.sprite.Sprite):
         if self.invincible:
             self.hurt_timer = PLAYER_HURT_FRAMES
             return False
+        # Give the player a brief recovery window, not the enemies.
+        if self.char_type == "player" and self.hurt_timer > 0:
+            return False
         self.health = max(0, self.health - amount)
         self.hurt_timer = PLAYER_HURT_FRAMES
         if self.health <= 0:

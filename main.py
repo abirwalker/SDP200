@@ -1070,6 +1070,8 @@ class Game:
             self.results_menu_button.rect.center = (cx, 468)
         self.restart_button.draw(self.screen)
         self.results_menu_button.draw(self.screen)
+        shortcuts = "ENTER RETRY   R NEW RUN   ESC MENU" if can_retry else "ENTER NEW RUN   ESC MENU"
+        draw_big_text(self.screen, shortcuts, (cx, 590 if can_retry else 566), 2, LABEL_COLOR)
 
     def draw(self):
         self.draw_scene()

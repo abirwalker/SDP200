@@ -152,7 +152,7 @@ def draw_hud(surface, player, level, total_levels, score, enemies_left=0, progre
     foe_color = GREEN_COLOR if enemies_left == 0 else TEXT_COLOR
     draw_text(info, str(enemies_left), 36, 36, foe_color)
     draw_text(info, "ROUTE", 5, 49, LABEL_COLOR)
-    draw_text(info, f"{progress}%", 42, 49, TEXT_COLOR)
+    draw_text(info, f"{progress}%", 48, 49, TEXT_COLOR)
     surface.blit(
         pygame.transform.scale_by(info, HUD_SCALE),
         (SCREEN_WIDTH - INFO_W * HUD_SCALE - 12, 12),

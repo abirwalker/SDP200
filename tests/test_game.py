@@ -260,6 +260,18 @@ class TestIronVanguard(unittest.TestCase):
         enemy.take_damage(25)
         self.assertEqual(enemy.health, 50)
 
+    def test_gauntlet_has_early_health_pickup(self):
+        g = self.game
+        g.new_run(start_level=6)
+        health_boxes = [box for box in g.item_box_group if box.item_type == "health"]
+        self.assertEqual(len(health_boxes), 3)
+        early = min(health_boxes, key=lambda box: box.rect.centerx)
+        self.assertLess(early.rect.centerx, g.world.checkpoint.world_x)
+        g.player.health = 50
+        g.player.rect.center = early.rect.center
+        self.assertIsNotNone(early.update(0, g.player))
+        self.assertEqual(g.player.health, 75)
+
     def test_checkpoint_rollback_preserves_earned_progress(self):
         g = self.game
         g.score = 1000

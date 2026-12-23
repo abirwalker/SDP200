@@ -11,7 +11,7 @@ Run, jump, and fight through 7 handcrafted missions — *Outpost*, *Bridge*, *Ca
 - **7-level campaign with Level Select**: Beat missions to unlock them permanently and replay any unlocked mission from the **LEVELS** menu.
 - **4 unlockable weapons**: Start with the Rifle and unlock the SMG (1,000 pts), Shotgun (2,000 pts), and Rocket Launcher (3,000 pts) during a run, each awarding +20 bonus ammo.
 - **Responsive platforming**: Coyote time, jump buffering, crisp wall snapping, and bouncing spinning grenades with screen shake and explosions.
-- **Fair combat**: A brief player-only damage recovery window prevents stacked hits.
+- **Fair combat**: A brief player-only damage recovery window prevents stacked hits; The Gauntlet includes an extra early health crate.
 - **Tactical enemy AI**: Enemies patrol, turn at walls and ledges, and use line-of-sight checks blocked by cover — letting you sneak up from behind.
 - **Night mode**: Toggle a starlit night sky with a moon and dynamic lighting around the player and explosions (`N` or Options).
 - **Clean pixel-art UI**: Cohesive 2x pixel-art HUD, compact weapon bar with unlock progress, floating combat/pickup popups, mission banners, Pause menu with Restart Level, and dedicated Controls & Options overlays.
